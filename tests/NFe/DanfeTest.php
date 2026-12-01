@@ -102,6 +102,32 @@ class DanfeTest extends TestCase
         $this->assertTotalDeFolhasConfere($danfe->render());
     }
 
+    /**
+     * Retrato com descrição curta: a altura do item muda e o total subestimado aparece em
+     * 170 e 205 itens ("n/5" nas folhas 1 a 5 e "6/6" na última).
+     *
+     * @dataProvider quantidadesDeItens
+     */
+    public function test_total_de_folhas_confere_em_retrato_com_descricao_curta(int $n): void
+    {
+        $xml = $this->comItens(file_get_contents(TEST_FIXTURES . 'xml/nfe.xml'), $n);
+        $i = 0;
+        $xml = preg_replace_callback('#<xProd>[^<]*</xProd>#', function () use (&$i) {
+            return sprintf('<xProd>ITEM%04d</xProd>', ++$i);
+        }, $xml);
+        $danfe = new Danfe($xml);
+        $danfe->setDefaultFont('arial');
+        $danfe->printParameters('P', 'A4', 6, 6);
+        $danfe->descProdInfoComplemento = true;
+
+        $this->assertTotalDeFolhasConfere($danfe->render());
+    }
+
+    public function quantidadesDeItens(): array
+    {
+        return ['170 itens' => [170], '205 itens' => [205]];
+    }
+
     public function orientacoes(): array
     {
         return ['retrato' => ['P'], 'paisagem' => ['L']];

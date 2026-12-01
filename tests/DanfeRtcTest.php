@@ -433,6 +433,29 @@ class DanfeRtcTest extends TestCase
         $this->assertTotalDeFolhasConfere($this->renderRtc($xml));
     }
 
+    /**
+     * Retrato com descrição curta (ITEM0001...): a altura do item muda e o total subestimado só
+     * aparece em faixas de itens (com margem de 6 mm: 388 e 414, por exemplo, davam "n/16" nas folhas
+     * 1 a 16 e "17/17" na última; 100, 200 e 300 não reproduziam).
+     *
+     * @dataProvider quantidadesDeItens
+     */
+    public function testTotalDeFolhasImpressoConfereEmRetratoComDescricaoCurta($n)
+    {
+        $xml = $this->comItens(file_get_contents($this->fixture('nfe_rtc_itens.xml')), $n);
+        $i = 0;
+        $xml = preg_replace_callback('#<xProd>[^<]*</xProd>#', function () use (&$i) {
+            return sprintf('<xProd>ITEM%04d</xProd>', ++$i);
+        }, $xml);
+
+        $this->assertTotalDeFolhasConfere($this->renderRtc($xml));
+    }
+
+    public function quantidadesDeItens()
+    {
+        return ['388 itens' => [388], '414 itens' => [414]];
+    }
+
     public function orientacoes()
     {
         return ['retrato' => [1], 'paisagem' => [2]];
