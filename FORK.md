@@ -378,7 +378,7 @@ gerar conflito. Confira as 5 depois de mesclar.
 
 ---
 
-## 7. Estado em 31/07/2026
+## 7. Estado em 01/12/2026
 
 Merge do upstream até o commit `2a003cc` (23/07/2026), com 43 commits da comunidade
 e autoria preservada. Sobre ele, 4 commits do fork:
@@ -441,6 +441,12 @@ ficaram com a mesma distribuição. Mudou onde a estimativa errava:
 3. "Peso Total" some no MDF-e do modal aquaviário
 4. Perda de itens / página repetida com múltiplos veículos (§6)
 5. `preg_match(null)` em `toTimestamp`
+6. "Folha n/total" subestimado em nota longa: a contagem de folhas não somava a altura do item
+   que estoura a folha (`Danfe::montaFolhas()`); as folhas saíam com totais diferentes ou menores
+   que o número real. Vale para `Danfe` e `DanfeRtc`
+7. ISSQN desenhado por cima dos dados adicionais com a medição da folha 1 do upstream (`ec6d56d`);
+   corrigido em `medirFolha1()` (§3)
+8. `DanfeRtc` imprimia o CST do IBS/CBS no lugar do CST do ICMS na coluna "CST / CFOP" (§3)
 
 ### O `DacteV4` foi removido
 
