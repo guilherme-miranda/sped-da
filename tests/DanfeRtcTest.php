@@ -5,6 +5,7 @@ namespace NFePHP\DA\Tests;
 use NFePHP\DA\NFe\Danfe;
 use NFePHP\DA\NFe\DanfeRtc;
 use PHPUnit\Framework\TestCase;
+use Smalot\PdfParser\Parser;
 
 class DanfeRtcTest extends TestCase
 {
@@ -190,18 +191,55 @@ class DanfeRtcTest extends TestCase
     }
 
     /**
+     * Paisagem (tpImp=2, leiaute alternativo da NT): os quadros não cabem com os itens na folha 1;
+     * a grade vai inteira para a folha 2, sem nada desenhado por cima, e o ISSQN vem antes do transportador.
+     */
+    public function testPaisagemComTodosOsQuadrosLevaOsItensParaAFolhaSeguinte()
+    {
+        $pdf = $this->renderRtc($this->paisagem('nfe_rtc_completa.xml'));
+        $folhas = (new Parser())->parseContent($pdf)->getPages();
+
+        $this->assertCount(2, $folhas);
+        $folha1 = $folhas[0]->getText();
+        $this->assertStringNotContainsString('DADOS DOS PRODUTOS', $folha1);
+        $this->assertLessThan(strpos($folha1, 'TRANSPORTADOR'), strpos($folha1, 'CÁLCULO DO ISSQN'));
+        $this->assertStringContainsString('SERVICO DE INSTALACAO', $folhas[1]->getText());
+    }
+
+    /**
+     * Paisagem: a folha 1 aproveita a altura que sobra (quatro dos seis itens) e não reserva
+     * espaço para as formas de pagamento, que só aparecem com exibirTextoFatura.
+     */
+    public function testPaisagemAproveitaAFolhaUm()
+    {
+        // margem padrão e sem o texto da fatura (padrão do upstream), que é o que o teste mede
+        $pdf = $this->renderRtc($this->paisagem('nfe_rtc_itens.xml'), 2, false);
+        $folhas = (new Parser())->parseContent($pdf)->getPages();
+
+        $this->assertCount(2, $folhas);
+        $this->assertStringContainsString('RTC TESTE CST510', $folhas[0]->getText());
+        $this->assertStringContainsString('RTC TESTE CST515', $folhas[1]->getText());
+    }
+
+    private function paisagem($nome)
+    {
+        return preg_replace('#<tpImp>\d</tpImp>#', '<tpImp>2</tpImp>', file_get_contents($this->fixture($nome)));
+    }
+
+    /**
      * Instancia como o emissor-back (FORK.md, seção 1). A orientação vazia segue o tpImp do XML.
      */
-    private function parametros($danfe, $margem = 6)
+    private function parametros($danfe, $margem = 6, $textoFatura = true)
     {
         $danfe->setDefaultFont('arial');
+        $danfe->exibirTextoFatura = $textoFatura;
         $danfe->printParameters('', 'A4', $margem, $margem);
         return $danfe;
     }
 
-    private function renderRtc($xml, $margem = 6)
+    private function renderRtc($xml, $margem = 6, $textoFatura = true)
     {
-        return $this->parametros(new DanfeRtc($xml), $margem)->render();
+        return $this->parametros(new DanfeRtc($xml), $margem, $textoFatura)->render();
     }
 
     private function renderDanfe($xml)
