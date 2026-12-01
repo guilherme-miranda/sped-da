@@ -787,7 +787,8 @@ class Danfe extends DaCommon
             if ($hUsado > $hDispo) {
                 $totPag++;
                 $hDispo = $hDispo2;
-                $hUsado = $hCabecItens;
+                // o item que estourou abre a folha seguinte: sua altura já conta nela (como em itens())
+                $hUsado = $hCabecItens + $this->calculeHeight($itemProd, $mostrarUnidadeTributavel);
                 //$i--; // decrementa para readicionar o item que não coube nessa pagina na outra.
             }
             // Bloco de veiculo novo (0km). Precisa somar a mesma altura usada em

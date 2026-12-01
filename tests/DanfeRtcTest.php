@@ -405,4 +405,50 @@ class DanfeRtcTest extends TestCase
             }
         };
     }
+
+    /**
+     * @dataProvider orientacoes
+     */
+    public function testTotalDeFolhasImpressoConfereEmNotaLonga($tpImp)
+    {
+        $xml = file_get_contents($this->fixture('nfe_rtc_itens.xml'));
+        $xml = preg_replace('#<tpImp>\d</tpImp>#', '<tpImp>' . $tpImp . '</tpImp>', $this->comItens($xml, 400));
+
+        $this->assertTotalDeFolhasConfere($this->renderRtc($xml));
+    }
+
+    public function orientacoes()
+    {
+        return ['retrato' => [1], 'paisagem' => [2]];
+    }
+
+    /**
+     * Replica o primeiro item até a nota ter $n itens.
+     */
+    private function comItens($xml, $n)
+    {
+        preg_match('#<det nItem="1".*?</det>#s', $xml, $item);
+        $extras = '';
+        for ($i = 2; $i <= $n; $i++) {
+            $extras .= preg_replace('#nItem="1"#', 'nItem="' . $i . '"', $item[0], 1);
+        }
+        $pos = strrpos($xml, '</det>') + strlen('</det>');
+
+        return substr($xml, 0, $pos) . $extras . substr($xml, $pos);
+    }
+
+    /**
+     * Todas as folhas dizem "Folha n/total" com o mesmo total, igual ao número de folhas. A estimativa
+     * do total não somava a altura do item que estourava a folha e subestimava notas longas.
+     */
+    private function assertTotalDeFolhasConfere($pdf)
+    {
+        $folhas = (new Parser())->parseContent($pdf)->getPages();
+        $this->assertGreaterThan(2, count($folhas));
+        foreach ($folhas as $i => $folha) {
+            $this->assertSame(1, preg_match('#Folha (\d+)/(\d+)#', $folha->getText(), $m));
+            $this->assertSame($i + 1, (int) $m[1]);
+            $this->assertSame(count($folhas), (int) $m[2], 'total impresso na folha ' . ($i + 1));
+        }
+    }
 }

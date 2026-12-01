@@ -87,4 +87,62 @@ class DanfeTest extends TestCase
         // acima, no PDF, é y maior; o quadro (10 mm) termina antes do título dos dados adicionais
         $this->assertGreaterThan($y['DADOS ADICIONAIS'] + 10 * 72 / 25.4, $y['CÁLCULO DO ISSQN']);
     }
+
+    /**
+     * @dataProvider orientacoes
+     */
+    public function test_total_de_folhas_impresso_confere_em_nota_longa(string $orientacao): void
+    {
+        $xml = $this->comItens(file_get_contents(dirname(__DIR__, 2) . '/examples/nfe/fixtures/mod55-nfe.xml'), 150);
+        $danfe = new Danfe($xml);
+        $danfe->setDefaultFont('arial');
+        $danfe->printParameters($orientacao, 'A4', 6, 6);
+        $danfe->descProdInfoComplemento = true;
+
+        $this->assertTotalDeFolhasConfere($danfe->render());
+    }
+
+    public function orientacoes(): array
+    {
+        return ['retrato' => ['P'], 'paisagem' => ['L']];
+    }
+
+    /**
+     * Replica o primeiro item até a nota ter $n itens.
+     */
+    private function comItens($xml, $n)
+    {
+        $dom = new \DOMDocument();
+        $dom->preserveWhiteSpace = false;
+        $dom->loadXML($xml);
+        $dets = $dom->getElementsByTagName('det');
+        $primeiro = $dets->item(0);
+        $ultimo = $dets->item($dets->length - 1);
+        while ($dom->getElementsByTagName('det')->length < $n) {
+            $copia = $primeiro->cloneNode(true);
+            $primeiro->parentNode->insertBefore($copia, $ultimo->nextSibling);
+            $ultimo = $copia;
+        }
+        $i = 1;
+        foreach ($dom->getElementsByTagName('det') as $det) {
+            $det->setAttribute('nItem', (string) $i++);
+        }
+
+        return $dom->saveXML();
+    }
+
+    /**
+     * Todas as folhas dizem "Folha n/total" com o mesmo total, igual ao número de folhas. A estimativa
+     * do total não somava a altura do item que estourava a folha e subestimava notas longas.
+     */
+    private function assertTotalDeFolhasConfere($pdf)
+    {
+        $folhas = (new Parser())->parseContent($pdf)->getPages();
+        $this->assertGreaterThan(2, count($folhas));
+        foreach ($folhas as $i => $folha) {
+            $this->assertSame(1, preg_match('#Folha (\d+)/(\d+)#', $folha->getText(), $m));
+            $this->assertSame($i + 1, (int) $m[1]);
+            $this->assertSame(count($folhas), (int) $m[2], 'total impresso na folha ' . ($i + 1));
+        }
+    }
 }
