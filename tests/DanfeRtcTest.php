@@ -11,7 +11,7 @@ class DanfeRtcTest extends TestCase
     public function testRenderDanfeRtc()
     {
         $xml = file_get_contents($this->fixture());
-        $pdf = $this->danfeRtc($xml)->render();
+        $pdf = $this->renderRtc($xml);
 
         $this->assertStringStartsWith('%PDF', $pdf);
         $this->assertGreaterThan(1000, strlen($pdf));
@@ -20,27 +20,217 @@ class DanfeRtcTest extends TestCase
     public function testDanfeAtualContinuaRenderizando()
     {
         $xml = file_get_contents($this->fixture());
-        $danfe = new Danfe($xml);
-        $danfe->setDefaultFont('arial');
-        $danfe->printParameters('P', 'A4', 6, 6);
-        $pdf = $danfe->render();
+        $pdf = $this->renderDanfe($xml);
 
         $this->assertStringStartsWith('%PDF', $pdf);
     }
 
     /**
-     * Instancia como o emissor-back (FORK.md, seção 1).
+     * Simples Nacional: sem ICMS/IPI/IS no XML, o item mostra só IBS/CBS, com rótulo.
      */
-    private function danfeRtc($xml)
+    public function testItemSimplesMostraSoOQueExisteNoXml()
     {
-        $danfe = new DanfeRtc($xml);
+        $danfe = $this->danfe('nfe_rtc_itens.xml');
+
+        $this->assertSame([
+            'bases' => ['IBS/CBS 10,00'],
+            'aliquotas' => ['CBS 0,90% / IBS UF 0,10%', 'IBS MUN 0,00%'],
+            'valores' => ['CBS 0,09 / IBS UF 0,01', 'IBS MUN 0,00'],
+        ], $danfe->tributos(0));
+    }
+
+    /**
+     * Com gRed a alíquota impressa é a efetiva (NT 2026.010, item 4.3).
+     */
+    public function testItemComReducaoMostraAliquotaEfetiva()
+    {
+        $danfe = $this->danfe('nfe_rtc_itens.xml');
+
+        $this->assertSame(
+            ['CBS 0,36% / IBS UF 0,04%', 'IBS MUN 0,00%'],
+            $danfe->tributos(4)['aliquotas']
+        );
+    }
+
+    /**
+     * Imune (CST 410) não tem gIBSCBS: nada impresso e nenhuma linha reservada.
+     */
+    public function testItemImuneNaoOcupaLinhasDeTributo()
+    {
+        $danfe = $this->danfe('nfe_rtc_itens.xml');
+
+        $this->assertSame(['bases' => [], 'aliquotas' => [], 'valores' => []], $danfe->tributos(2));
+    }
+
+    /**
+     * Seis itens cabem numa folha: a faixa só cresce com o que o item tem.
+     */
+    public function testNotaDeSeisItensCabeEmUmaFolha()
+    {
+        $pdf = $this->renderRtc(file_get_contents($this->fixture('nfe_rtc_itens.xml')));
+
+        $this->assertSame(1, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
+    }
+
+    /**
+     * Regime normal: ICMS e IPI entram nos pares do modelo (ICMS/CBS, IBS UF/IPI, IBS MUN/IS).
+     */
+    public function testItemRegimeNormalSegueOsParesDoModelo()
+    {
+        $danfe = $this->danfe('nfe_rtc_regime_normal.xml');
+
+        $this->assertSame([
+            'bases' => ['ICMS 10,00', 'IBS/CBS 10,00', 'IPI 10,00'],
+            'aliquotas' => ['ICMS 20,00% / CBS 0,90%', 'IBS UF 0,10% / IPI 10,00%', 'IBS MUN 0,00%'],
+            'valores' => ['ICMS 2,00 / CBS 0,09', 'IBS UF 0,01 / IPI 1,00', 'IBS MUN 0,00'],
+        ], $danfe->tributos(0));
+    }
+
+    /**
+     * Monofasia ad valorem (CST 620): base, alíquotas e valores vêm de gIBSCBSMono,
+     * e os totais vão para o bloco IBS/CBS/IS (NT 2026.010, item 4.1).
+     */
+    public function testMonofasiaNoItemENoBlocoIbsCbs()
+    {
+        $danfe = $this->danfe('nfe_rtc_mono.xml');
+
+        $this->assertSame([
+            'bases' => ['MONO 620,00'],
+            'aliquotas' => ['CBS 0,90% / IBS UF 0,10%', 'IBS MUN 0,00%'],
+            'valores' => ['CBS 5,58 / IBS UF 0,62', 'IBS MUN 0,00'],
+        ], $danfe->tributos(0));
+        $this->assertSame([
+            ['VALOR DO IBS MONOFÁSICO', '0,62'],
+            ['VALOR DA CBS MONOFÁSICA', '5,58'],
+        ], $danfe->mono());
+        $this->assertSame([], $danfe->icms());
+    }
+
+    /**
+     * Retido anteriormente: o XML só traz o valor retido, sem base nem alíquota.
+     * gMono zerado nos totais não abre a linha da monofasia.
+     */
+    public function testMonofasiaRetidaAnteriormente()
+    {
+        $danfe = $this->danfe('nfe_rtc_mono_ret.xml');
+
+        $this->assertSame([
+            'bases' => [],
+            'aliquotas' => [],
+            'valores' => ['CBS RET ANT 2,15', 'IBS RET ANT 0,24'],
+        ], $danfe->tributos(0));
+        $this->assertSame([], $danfe->mono());
+    }
+
+    /**
+     * Monofasia ad rem (combustíveis): base em quantidade e alíquota em R$ por unidade.
+     * O par que não cabe na coluna vai um por linha, sem encolher a fonte.
+     */
+    public function testMonofasiaAdRem()
+    {
+        $danfe = $this->danfe('nfe_rtc_mono_adrem.xml');
+
+        $this->assertSame([
+            'bases' => ['MONO 1.000 L', 'RETEN 500 L'],
+            'aliquotas' => ['CBS R$ 1,0530/L', 'IBS R$ 0,1170/L', 'CBS RETEN R$ 1,0530/L', 'IBS RETEN R$ 0,1170/L'],
+            'valores' => [
+                'CBS 1.053,00 / IBS 117,00',
+                'CBS RETEN 526,50',
+                'IBS RETEN 58,50',
+                'CBS RET ANT 90,00',
+                'IBS RET ANT 10,00',
+            ],
+        ], $danfe->tributos(0));
+        $this->assertSame([
+            ['VALOR DO IBS MONOFÁSICO', '117,00'],
+            ['VALOR DA CBS MONOFÁSICA', '1.053,00'],
+            ['VALOR DO IBS MONOFÁSICO POR RETENÇÃO', '58,50'],
+            ['VALOR DA CBS MONOFÁSICA POR RETENÇÃO', '526,50'],
+        ], $danfe->mono());
+    }
+
+    /**
+     * Nota com todos os quadros: ICMS ST, FCP, DIFAL, IPI, IS, ISSQN, monofasia de ICMS e
+     * de IBS/CBS com retenção, fatura, transporte e volumes, numa folha.
+     */
+    public function testNotaCompletaPreencheOsCamposCondicionados()
+    {
+        $danfe = $this->danfe('nfe_rtc_completa.xml');
+
+        $this->assertSame([
+            ['VALOR DO FCP', '2,40'],
+            ['VALOR DO FCP RETIDO POR ST', '3,36'],
+            ['VALOR DO DIFAL NA UF DE DESTINO', '42,00'],
+            ['VALOR DO FCP NA UF DE DESTINO', '10,50'],
+            ['BC DO ICMS MONOFÁSICO', '1.000'],
+            ['VALOR DO ICMS MONOFÁSICO', '1.120,00'],
+            ['BC DO ICMS MONOFÁSICO POR RETENÇÃO', '500'],
+            ['VALOR DO ICMS MONOFÁSICO POR RETENÇÃO', '560,00'],
+        ], $danfe->icms());
+        $this->assertSame([
+            ['VALOR DO IBS MONOFÁSICO', '6,00'],
+            ['VALOR DA CBS MONOFÁSICA', '54,00'],
+            ['VALOR DO IBS MONOFÁSICO POR RETENÇÃO', '3,00'],
+            ['VALOR DA CBS MONOFÁSICA POR RETENÇÃO', '27,00'],
+        ], $danfe->mono());
+        $this->assertSame([
+            'bases' => ['ICMS 525,00', 'IBS/CBS 500,00', 'IS 500,00', 'IPI 500,00'],
+            'aliquotas' => ['ICMS 12,00% / CBS 0,90%', 'IBS UF 0,10% / IPI 10,00%', 'IBS MUN 0,00% / IS 5,00%'],
+            'valores' => ['ICMS 63,00 / CBS 4,50', 'IBS UF 0,50 / IPI 50,00', 'IBS MUN 0,00 / IS 25,00'],
+        ], $danfe->tributos(0));
+        $this->assertSame([
+            'bases' => ['MONO 6.000,00', 'RETEN 3.000,00'],
+            'aliquotas' => ['CBS 0,90% / IBS UF 0,10%', 'IBS MUN 0,00%', 'CBS RETEN 0,90%', 'IBS RETEN 0,10%'],
+            'valores' => ['CBS 54,00 / IBS UF 6,00', 'IBS MUN 0,00', 'CBS RETEN 27,00', 'IBS RETEN 3,00'],
+        ], $danfe->tributos(2));
+
+        // com a margem de 6 mm do emissor-back a nota completa passa para a segunda folha
+        $pdf = $this->renderRtc(file_get_contents($this->fixture('nfe_rtc_completa.xml')), 2);
+        $this->assertSame(1, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
+    }
+
+    /**
+     * Instancia como o emissor-back (FORK.md, seção 1). A orientação vazia segue o tpImp do XML.
+     */
+    private function parametros($danfe, $margem = 6)
+    {
         $danfe->setDefaultFont('arial');
-        $danfe->printParameters('P', 'A4', 6, 6);
+        $danfe->printParameters('', 'A4', $margem, $margem);
         return $danfe;
     }
 
-    private function fixture()
+    private function renderRtc($xml, $margem = 6)
     {
-        return __DIR__ . '/fixtures/xml/nfe_rtc_minimo.xml';
+        return $this->parametros(new DanfeRtc($xml), $margem)->render();
+    }
+
+    private function renderDanfe($xml)
+    {
+        return $this->parametros(new Danfe($xml))->render();
+    }
+
+    private function fixture($nome = 'nfe_rtc_minimo.xml')
+    {
+        return __DIR__ . '/fixtures/xml/' . $nome;
+    }
+
+    private function danfe($nome)
+    {
+        return new class (file_get_contents($this->fixture($nome))) extends DanfeRtc {
+            public function tributos($i)
+            {
+                return $this->tributosItem($this->det->item($i));
+            }
+
+            public function mono()
+            {
+                return $this->camposMonoOpcionais();
+            }
+
+            public function icms()
+            {
+                return $this->camposIcmsOpcionais();
+            }
+        };
     }
 }
