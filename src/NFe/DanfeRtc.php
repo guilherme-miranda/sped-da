@@ -3,7 +3,7 @@
 namespace NFePHP\DA\NFe;
 
 /**
- * DANFE do leiaute da Reforma Tributária do Consumo (NT 2026.010), retrato.
+ * DANFE do leiaute da Reforma Tributária do Consumo (NT 2026.010), retrato e paisagem.
  *
  * Reaproveita canhoto, chave, destinatário, fatura e transporte da Danfe.
  * Redesenha o cabeçalho fiscal, os totais e a grade de itens para IBS, CBS e IS.
@@ -913,10 +913,11 @@ class DanfeRtc extends Danfe
     protected function rotuloCrt($crt)
     {
         $mapa = [
-            '1' => '1 - Simples Nacional',
-            '2' => '2 - Simples Nacional, excesso',
-            '3' => '3 - Regime Normal',
-            '4' => '4 - MEI',
+            '1' => '1 - SIMPLES NACIONAL',
+            // o texto oficial inteiro (excesso de sublimite; Microempreendedor Individual) não cabe na caixa
+            '2' => '2 - SIMPLES NACIONAL - EXCESSO',
+            '3' => '3 - REGIME NORMAL',
+            '4' => '4 - SIMPLES NACIONAL - MEI',
         ];
 
         return isset($mapa[$crt]) ? $mapa[$crt] : (string) $crt;

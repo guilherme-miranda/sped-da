@@ -52,7 +52,7 @@ Para a geração dos documentos auxiliares devem feitas as seguintes consideraç
 
 ## DanfeRtc
 
-Leiaute da NT 2026.010 (Reforma Tributária do Consumo). A classe `NFePHP\DA\NFe\Danfe` permanece com o leiaute atual; a `DanfeRtc` desenha com o `DanfeRtcPdf` (texto afastado da borda), trocado em `Danfe::novoPdf()`.
+Leiaute da NT 2026.010 (Reforma Tributária do Consumo), em retrato e paisagem (segue o `tpImp` do XML quando `printParameters()` recebe a orientação vazia). A classe `NFePHP\DA\NFe\Danfe` permanece com o leiaute atual; a `DanfeRtc` desenha com o `DanfeRtcPdf` (texto afastado da borda), trocado em `Danfe::novoPdf()`.
 
 ```php
 $danfe = new \NFePHP\DA\NFe\DanfeRtc($xml);

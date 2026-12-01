@@ -347,6 +347,17 @@ class DanfeRtcTest extends TestCase
         $this->assertSame('', $this->danfe('', $semIcms)->cst(0));
     }
 
+    public function testRotuloDoCrtEmMaiusculasComoNoModeloDaNt()
+    {
+        $danfe = $this->danfe('nfe_rtc_minimo.xml');
+
+        $this->assertSame('3 - REGIME NORMAL', $danfe->crt('3'));
+        $this->assertSame('1 - SIMPLES NACIONAL', $danfe->crt('1'));
+        $this->assertSame('2 - SIMPLES NACIONAL - EXCESSO', $danfe->crt('2'));
+        $this->assertSame('4 - SIMPLES NACIONAL - MEI', $danfe->crt('4'));
+        $this->assertStringContainsString('3 - REGIME NORMAL', $this->textoDaFolha1('nfe_rtc_minimo.xml'));
+    }
+
     private function textoDaFolha1($nome)
     {
         $pdf = $this->renderRtc(file_get_contents($this->fixture($nome)));
@@ -383,6 +394,11 @@ class DanfeRtcTest extends TestCase
     private function danfe($nome, $xml = null)
     {
         return new class ($xml ?? file_get_contents($this->fixture($nome))) extends DanfeRtc {
+            public function crt($crt)
+            {
+                return $this->rotuloCrt($crt);
+            }
+
             public function cst($i)
             {
                 return $this->cstItem($this->det->item($i));
