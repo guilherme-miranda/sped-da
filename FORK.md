@@ -5,7 +5,7 @@
 > diferenças são intencionais. Um merge feito sem conhecê-las quebra layout,
 > paginação ou cálculo de chave — já aconteceu.
 
-Última revisão: **10/11/2026**
+Última revisão: **01/12/2026**
 
 ---
 
@@ -42,6 +42,9 @@ saltar de v1.0.1 para ela no próximo `composer update`. Se for criar tag, valid
 `Danfe` (NF-e 55) · `Danfce` (NFC-e 65) · `Dacte` (CT-e 57) · `DacteOS` (CT-e OS 67) ·
 `Damdfe` (MDF-e 58) · `Daevento` (NFe/CTe/MDFe) · `DanfeAbi` (NF-e ABI 77, só existe no fork)
 
+`DanfeRtc` (DANFE da Reforma Tributária, NT 2026.010, vale desde 01/12/2026) entrou em
+01/12/2026 vinda do upstream, mas **o emissor-back ainda não a instancia**: ele segue com `Danfe`.
+
 **Não** são usadas: `DanfeVarejo`, `Danfse` (NFS-e), `Dabpe` (BP-e), `DanfeEtiqueta`.
 Mudanças do upstream nesses arquivos podem ser aceitas sem medo.
 
@@ -56,9 +59,10 @@ $dacte   = new Dacte($xml);   $dacte->setDefaultFont('arial');   $dacte->printPa
 $dacteos = new DacteOS($xml); $dacteos->setDefaultFont('arial'); $dacteos->printParameters('P','A4',6,6);
 $damdfe  = new Damdfe($xml);  $damdfe->setDefaultFont('arial');  $damdfe->printParameters('P','A4',5,5);
 $danfeabi = new DanfeAbi($xml); $danfeabi->setDefaultFont('arial'); $danfeabi->printParameters('','A4',5,5);
+$danfertc = new DanfeRtc($xml); $danfertc->setDefaultFont('arial'); $danfertc->printParameters('','A4',6,6);
 ```
 
-No `DanfeAbi`, passe a orientação vazia: ela segue o `tpImp` do XML, como pede a NT.
+No `DanfeAbi` (e no `DanfeRtc`), passe a orientação vazia: ela segue o `tpImp` do XML, como pede a NT.
 
 ---
 
@@ -133,6 +137,34 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
 - **RESERVADO AO FISCO com fonte dinâmica** (7 → 4) e altura do bloco considerando
   também a coluna do fisco.
 - `valor_original` só é impresso quando > 0.
+- **Altura real da folha 1** (upstream `ec6d56d`, adaptado). `monta()` virou um laço de duas
+  passadas: `montaFolhas()` mede onde a grade termina (`medirFolha1()`) e, se a estimativa de
+  alturas fixas errou, monta de novo com a altura real. A grade da folha 1 passa a ir até os dados
+  adicionais. **Adaptação nossa:** `medirFolha1()` desconta os 11 mm do quadro do ISSQN, que a
+  `Danfe` imprime *depois* da grade (o upstream não considerou isso e o ISSQN saía por cima dos
+  dados adicionais); `DanfeRtc` sobrescreve `issqnAposAGrade()` porque imprime o ISSQN antes.
+  Efeito conhecido na paginação: ver a tabela do §7.
+- `exibirTextoFatura` desligado não reserva os 12 mm das formas de pagamento (upstream `63630fa`).
+  Com a flag no padrão do fork (`true`) nada muda.
+
+### NF-e da Reforma Tributária (`src/NFe/DanfeRtc.php`, `DanfeRtcPdf.php`)
+
+- Vem do upstream (PR #649 e sucessores, NT 2026.010) e **estende `Danfe`**: tudo da seção
+  anterior vale também aqui, e mudar `Danfe` muda o `DanfeRtc`. Cabeçalho com CRT e regime de
+  apuração, totais de IBS/CBS/IS, grade em faixa por item (descrição com `cProd`, ICMS, IBS, CBS, IS,
+  monofasia), paisagem, itens em 6 pt. `Danfe` ganhou só ganchos (`hCabecalho`, `hImposto`,
+  `hCabecalhoItens`, `novoPdf()`); o PDF da `Danfe` não depende deles.
+- **Customização do fork: coluna "CST / CFOP".** O `cstItem()` do upstream imprimia o CST do
+  IBS/CBS no lugar do CST do ICMS. A NT 2026.010 (item 4.3) não lista o CST do IBS/CBS entre os
+  campos novos e manda reaproveitar as colunas existentes; o CST do ICMS continua obrigatório.
+  Aqui imprime `orig/CST` (regime normal) ou `orig/CSOSN` (Simples), igual à `Danfe`, e vazio se o
+  item não tem ICMS. **Um patch do upstream em `cstItem()` volta a imprimir o CST do IBS/CBS** —
+  confira. Testes em `tests/DanfeRtcTest.php` (`testColunaCst*`).
+- Fora do escopo, de propósito: QR Code e supressão do quadro de transportador.
+- Os testes do upstream precisam de `setDefaultFont('arial')` + `printParameters('', 'A4', 6, 6)`
+  (helpers `renderRtc()`/`renderDanfe()` em `DanfeRtcTest`). Com margem 6 mm e
+  `exibirTextoFatura = true` (padrão do fork) as folhas levam menos itens que no upstream; os testes
+  que medem encaixe usam margem 2 mm e a flag desligada, e dizem isso no comentário.
 
 ### NF-e Simples (`src/NFe/DanfeSimples.php`) — reescrito
 
@@ -320,8 +352,8 @@ ordem**:
 
 | Onde | O que faz |
 |---|---|
-| contagem de páginas (`monta()`, ~linha 691) | soma `55` **depois** de avaliar a quebra |
-| impressão (`itens()`, ~linha 3474) | soma `55` **depois** de avaliar a quebra |
+| contagem de páginas (`montaFolhas()`, ~linha 798) | soma `55` **depois** de avaliar a quebra |
+| impressão (`itens()`, ~linha 3571) | soma `55` **depois** de avaliar a quebra |
 
 - Se o valor da contagem for **menor** que o da impressão → o total de páginas é
   subestimado e **os últimos itens somem sem aviso** (NF-e com 3 veículos perdia 1).
@@ -334,7 +366,7 @@ lados. Corrigir só um aspecto troca um bug pelo outro.
 ### `$totpag` é passado por valor
 
 Em `itens($x, $y, &$nInicio, $hmax, $pag, $totpag, ...)` só `$nInicio` é referência.
-O incremento de `$totpag` lá dentro **não volta** para `monta()`. O mecanismo de
+O incremento de `$totpag` lá dentro **não volta** para `montaFolhas()`. O mecanismo de
 recuperação (`if ($n == $totPag && qtdeItensProc < qtdeItens)`) vive **dentro** do
 laço `for ($n = 2; $n <= $totPag; $n++)` — com `$totPag = 1` o laço não roda e a
 recuperação não acontece.
@@ -371,7 +403,8 @@ A partir de 10/11/2026 o upstream é avaliado commit a commit (ver
 [AGENTS.md](AGENTS.md)). Como nada é mesclado, `git log master..upstream/master`
 sempre lista commits já avaliados; o ponto de partida é o marcador abaixo.
 
-**Último commit do upstream avaliado: `105e9c1`** (26/10/2026)
+**Último commit do upstream avaliado: `260c827`** (19/11/2026), exceto `329881e`
+(DanfeSimples), que **segue pendente de avaliação** — a próxima sincronização começa por ele.
 
 | Commit (PR) | Assunto | Decisão | Motivo |
 |---|---|---|---|
@@ -379,6 +412,27 @@ sempre lista commits já avaliados; o ponto de partida é o marcador abaixo.
 | `95380a6` | `exibirInfAdProd` e `---` em `vTotTrib` | **rejeitado** | o fork trata `infAdProd` e os tributos aproximados de outra forma (nas informações adicionais); com o nosso `exibirValorTributos = false` o campo "TRIBUTOS APROXIMADOS" sairia `---` em todo DANFE |
 | `70b9326`, `794aaf9`, `5369644`, `7343724`, `b270eb9`, `a19f0ae` (#673–#676) | seguro e vale-pedágio no DAMDFE | **rejeitado** | o mantenedor reverteu os PRs (`a19f0ae`, "quebrando o layout e sobrepondo dados"). O que sobrou dá fatal error com `<seg>` sem `infSeg` (opcional no schema), troca `quantidadeChavesLayout` por `30 - $this->condutor->length` (nulo fora do rodoviário) e mexe na região do CIOT. O CPF do pagador do vale-pedágio (`CPFPg`) foi reimplementado no fork; o seguro será implementado no padrão do fork |
 | `f98437e`, `619f48a`, `cf13d40`, `cc8ea5d`, `3a5caf4` (#667, #672, #680) | DANFSe | indiferente | `Danfse` não é usado; pode entrar quando quiserem reduzir divergência |
+| `ea07622` (#649) | `DanfeRtc` e ganchos de altura na `Danfe` | **trazido** | DANFE da NT 2026.010, obrigatório desde 01/12/2026; a `Danfe` só ganhou propriedades com os mesmos valores de antes. PDF da `Danfe` idêntico |
+| `c4d58b7` | grade de produtos do `DanfeRtc` | **trazido** | só `DanfeRtc` |
+| `f817920` | campos e itens do `DanfeRtc` | **trazido** | só `DanfeRtc` (README e CHANGELOG também) |
+| `87ae837` | texto afastado da borda (`DanfeRtcPdf`) | **trazido** | `Danfe::novoPdf()` devolve o mesmo `Pdf` de antes; só o `DanfeRtc` usa o `DanfeRtcPdf` |
+| `63630fa` | `detPag` não reserva espaço sem `exibirTextoFatura` | **trazido** | com a flag em `true` (padrão do fork) não muda nada; PDFs de referência idênticos com a flag ligada |
+| `7b11a45` | `DanfeRtc` em paisagem | **trazido** | só `DanfeRtc` |
+| `4db108c` | `infAdProd` em linhas e folha 1 com altura real no `DanfeRtc` | **trazido** | só `DanfeRtc` (a medição foi para a `Danfe` no commit seguinte) |
+| `ec6d56d` | folha 1 com altura real na `Danfe` | **trazido adaptado** | muda a paginação da `Danfe` (ver abaixo) e **não cobria o ISSQN**: `medirFolha1()` agora desconta os 11 mm do quadro; teste de regressão no `DanfeTest` |
+| `4d39e97` | `cProd` na descrição e itens em 6 pt | **trazido** | só `DanfeRtc` |
+| `260c827` | alíquota efetiva com até 4 casas | **trazido** | só `DanfeRtc` |
+| `329881e` | `DanfeSimples` | **pendente de avaliação** | `DanfeSimples` é reescrito em DOM no fork (§6): o patch não se aplica, tem de ser reimplementado |
+
+Efeito do `ec6d56d` na `Danfe` (validado em 01/12/2026, 60 PDFs de NF-e, retrato e paisagem,
+com `exibirTextoFatura` ligado e desligado, comparando antes/depois): nenhuma nota perdeu nem
+repetiu item, o texto das notas de **uma folha** não mudou (única exceção: a nota com ISSQN em paisagem e 7 duplicatas, onde o valor do ISSQN deixou de se sobrepor ao título dos dados adicionais), e os veículos novos 1, 3, 4 e 8
+ficaram com a mesma distribuição. Mudou onde a estimativa errava:
+- a grade da folha 1 agora termina colada no título "DADOS ADICIONAIS" (folga 0), o que muda a
+  altura da caixa de itens em todo DANFE, inclusive de uma folha;
+- notas de 41 e 150 itens trocam 1 a 3 itens de folha, e a de 150 itens em paisagem com 7
+  duplicatas ganha uma 5ª folha (11+46+46+46+1): antes a grade invadia o título dos dados
+  adicionais em 3 mm (1 mm em retrato) e levava um item a mais na folha 1.
 
 ### Bugs do upstream corrigidos neste fork
 
@@ -403,7 +457,7 @@ alguém precisar.
 | Seguro da carga no DAMDFE | o fork não imprime o grupo `<seg>`; campos em definição |
 | Teste de regressão dos veículos novos | não existe — hoje só há validação manual |
 | PR #647 (flag de FCP) | tornaria a customização do FCP desnecessária |
-| PR #649 (IBS/CBS, Reforma Tributária) | **aguardar**. A obrigatoriedade de 03/08/2026 é do **XML**, não do DANFE — a rejeição da SEFAZ ocorre na autorização. A Receita ainda não publicou o layout do DANFE com IBS/CBS (documentos auxiliares "em estudo"); só a NFS-e ganhou o seu, pela NT 008/2026, que já veio no merge. Os rótulos e a posição do PR são invenção do autor e provavelmente não baterão com a norma. Além disso ele embute um limite fixo de 7 itens por página, que quebraria nossa paginação |
+| PR #649 (IBS/CBS, Reforma Tributária) | **resolvido em 01/12/2026**: o `DanfeRtc` e a NT 2026.010 (item 4.3) entraram (§3). Falta o emissor-back instanciar o `DanfeRtc` (hoje usa `Danfe`), decidir o QR Code e a supressão do quadro de transportador (fora do escopo desta entrada) e a posição do quadro "Tipo de regime de apuração do IBS e da CBS", que o upstream deixa vazio até a tag ser publicada |
 | PR #609 (sobreposição de itens) | **não afeta o fork** — verificado em 14 combinações de duplicata × pagamento × itens, nenhuma perde item. O PR troca o `elseif` por `if` para imprimir fatura **e** pagamentos juntos; aqui o `elseif` foi mantido, então só um dos dois é impresso e o cálculo de altura bate. Só adotar se quiserem exibir os dois blocos |
 | Issue #568 (timeout com muitas tags `RASTRO`) | não investigado |
 | `infAdFisco` não é impresso no CT-e OS | `DacteOS.php:1552` concatena num `$texto` já consumido pelo `explode()` acima |
