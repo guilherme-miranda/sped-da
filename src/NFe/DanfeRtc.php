@@ -790,23 +790,23 @@ class DanfeRtc extends Danfe
     }
 
     /**
+     * Origem e CST do ICMS (ou CSOSN, no Simples), no mesmo formato da Danfe: "0/00", "1/102".
+     * O CST do IBS/CBS não vai nesta coluna: a NT 2026.010 (item 4.3) não o lista entre os campos
+     * novos e manda reaproveitar as colunas existentes.
+     *
      * @param \DOMElement $det
      * @return string
      */
     protected function cstItem($det)
     {
-        $ibscbs = $this->primeiroFilho($det->getElementsByTagName('imposto')->item(0), 'IBSCBS');
-        $cst = $this->getTagValue($ibscbs, 'CST');
-        if ($cst !== '') {
-            return $cst;
-        }
         $icms = $det->getElementsByTagName('ICMS')->item(0);
-        $cst = $this->getTagValue($icms, 'CST');
-        if ($cst === '') {
-            $cst = $this->getTagValue($icms, 'CSOSN');
+        if (empty($icms)) {
+            return '';
         }
 
-        return $cst;
+        return $this->getTagValue($icms, 'orig')
+            . '/' . $this->getTagValue($icms, 'CST')
+            . $this->getTagValue($icms, 'CSOSN');
     }
 
     /**

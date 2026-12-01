@@ -311,6 +311,50 @@ class DanfeRtcTest extends TestCase
     }
 
     /**
+     * A coluna "CST / CFOP" leva origem/CST do ICMS, como na Danfe; o CST do IBS/CBS não entra.
+     * Regime normal: CST. Simples Nacional: CSOSN.
+     */
+    public function testColunaCstImprimeOrigemECstDoIcmsNoRegimeNormal()
+    {
+        $danfe = $this->danfe('nfe_rtc_regime_normal.xml');
+
+        $this->assertSame('0/00', $danfe->cst(0));
+        $this->assertStringContainsString('0/00', $this->textoDaFolha1('nfe_rtc_regime_normal.xml'));
+    }
+
+    public function testColunaCstImprimeOrigemECsosnNoSimples()
+    {
+        $danfe = $this->danfe('nfe_rtc_itens.xml');
+
+        $this->assertSame('0/102', $danfe->cst(0));
+        $this->assertStringContainsString('0/102', $this->textoDaFolha1('nfe_rtc_itens.xml'));
+    }
+
+    /**
+     * Sem o grupo IBSCBS no item o CST do ICMS continua impresso; sem ICMS a célula fica vazia.
+     */
+    public function testColunaCstSemGrupoIbsCbs()
+    {
+        $xml = file_get_contents($this->fixture('nfe_rtc_regime_normal.xml'));
+        $semIbsCbs = preg_replace('#<IBSCBS>.*?</IBSCBS>#s', '', $xml);
+        $this->assertNotSame($xml, $semIbsCbs);
+        $this->assertStringNotContainsString('<IBSCBS>', $semIbsCbs);
+
+        $this->assertSame('0/00', $this->danfe('', $semIbsCbs)->cst(0));
+        $this->assertSame('0/102', $this->danfe('', $semIbsCbs)->cst(1));
+
+        $semIcms = preg_replace('#<ICMS>.*?</ICMS>#s', '', $semIbsCbs, 1);
+        $this->assertSame('', $this->danfe('', $semIcms)->cst(0));
+    }
+
+    private function textoDaFolha1($nome)
+    {
+        $pdf = $this->renderRtc(file_get_contents($this->fixture($nome)));
+
+        return (new Parser())->parseContent($pdf)->getPages()[0]->getText();
+    }
+
+    /**
      * Instancia como o emissor-back (FORK.md, seção 1). A orientação vazia segue o tpImp do XML.
      */
     private function parametros($danfe, $margem = 6, $textoFatura = true)
@@ -336,9 +380,14 @@ class DanfeRtcTest extends TestCase
         return __DIR__ . '/fixtures/xml/' . $nome;
     }
 
-    private function danfe($nome)
+    private function danfe($nome, $xml = null)
     {
-        return new class (file_get_contents($this->fixture($nome))) extends DanfeRtc {
+        return new class ($xml ?? file_get_contents($this->fixture($nome))) extends DanfeRtc {
+            public function cst($i)
+            {
+                return $this->cstItem($this->det->item($i));
+            }
+
             public function tributos($i)
             {
                 $this->render(); // os pares de tributo são medidos na fonte do PDF
