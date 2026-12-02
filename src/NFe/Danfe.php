@@ -429,6 +429,46 @@ class Danfe extends DaCommon
         $this->gerarInformacoesAutomaticas = filter_var($gerarInformacoesAutomaticas, FILTER_VALIDATE_BOOLEAN);
     }
 
+    /**
+     * O quadro de fatura/duplicatas sai quando há duplicatas.
+     *
+     * @return bool
+     */
+    protected function imprimeFatura()
+    {
+        return $this->dup->length > 0;
+    }
+
+    /**
+     * Largura do quadro "RESERVADO AO FISCO", usada para medir o texto do fisco.
+     *
+     * @return float
+     */
+    protected function larguraFisco()
+    {
+        return $this->wPrint - $this->wAdic - 2;
+    }
+
+    /**
+     * Posição horizontal da folha 1 em paisagem, depois do canhoto.
+     *
+     * @return float
+     */
+    protected function xPrimeiraFolhaPaisagem()
+    {
+        return 25;
+    }
+
+    /**
+     * Altura do bloco de veículo novo somada na contagem de folhas, a mesma que itens() soma.
+     *
+     * @return float
+     */
+    protected function alturaVeiculoNovo()
+    {
+        return 55;
+    }
+
     protected function calculoEspacoVericalDadosAdicionais()
     {
         $this->textoAdic = '';
@@ -518,7 +558,7 @@ class Danfe extends DaCommon
         //e infAdFisco longo, a caixa fica baixa demais e o texto do fisco vaza
         $infFisco = $this->getTagValue($this->infNFe, 'infAdFisco', '');
         if (!empty($infFisco)) {
-            $wFisco = $this->wPrint - $this->wAdic - 2;
+            $wFisco = $this->larguraFisco();
             $hfisco = 0;
             for ($f = 7; $f > 3; $f--) {
                 $this->pdf->setFont($this->fontePadrao, '', $f);
@@ -796,7 +836,7 @@ class Danfe extends DaCommon
             // de pagina, entao ele so pesa no item seguinte. Somar antes faz a
             // contagem quebrar cedo demais e gerar uma pagina repetida no fim.
             if (!empty($veicProd)) {
-                $hUsado += 55;
+                $hUsado += $this->alturaVeiculoNovo();
             }
             $i++;
         } //fim da soma das areas de itens usadas
@@ -811,7 +851,7 @@ class Danfe extends DaCommon
             $y = $this->canhoto($this->margesq, $this->margsup);
         } else {
             $this->canhoto($this->margesq, $this->margsup);
-            $x = 25;
+            $x = $this->xPrimeiraFolhaPaisagem();
         }
         //coloca o cabeçalho
         $y = $this->header($x, $y, $pag, $totPag);
@@ -837,7 +877,7 @@ class Danfe extends DaCommon
             }
         }
         //caso tenha boleto imprimir fatura
-        if ($this->dup->length > 0) {
+        if ($this->imprimeFatura()) {
             $y = $this->fatura($x, $y + 1);
         } elseif ($this->exibirTextoFatura) {
             //Se somente tiver a forma de pagamento sem pagamento não imprimir nada
@@ -2874,11 +2914,9 @@ class Danfe extends DaCommon
             $impostos .= $this->descricaoProdutoHelper($ICMSUFDest, "vICMSUFRemet", " vICMSUFRemet=%s");
         }
         $infAdProd = !empty($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue)
-            ? substr(
+            ? $this->limitaInfAdProd(
                 //$this->anfaveaDANFE($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue),
-                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue,
-                0,
-                500
+                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue
             )
             : '';
         //$infAdProd = '';
@@ -2931,6 +2969,17 @@ class Danfe extends DaCommon
         }
 
         return $texto;
+    }
+
+    /**
+     * Limite do infAdProd impresso: 500 bytes.
+     *
+     * @param string $texto
+     * @return string
+     */
+    protected function limitaInfAdProd($texto)
+    {
+        return substr($texto, 0, 500);
     }
 
     /**
