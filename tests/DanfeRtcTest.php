@@ -586,6 +586,23 @@ class DanfeRtcTest extends TestCase
     }
 
     /**
+     * A linha do endereço do emitente que não cabe quebra em 7 pt, como as outras, em vez de encolher sozinha.
+     */
+    public function testEnderecoDoEmitenteTodoNaMesmaFonte()
+    {
+        $xml = preg_replace(
+            '#<enderEmit>.*?</enderEmit>#s',
+            '<enderEmit><xLgr>Avenida Santos Dumont</xLgr><nro>770</nro><xCpl>QUADRA35 LOTE 26</xCpl>'
+            . '<xBairro>Jundiai</xBairro><cMun>5201108</cMun><xMun>Anapolis</xMun><UF>GO</UF>'
+            . '<CEP>75113185</CEP><fone>6294456572</fone></enderEmit>',
+            $this->xml('nfe_rtc_completa.xml')
+        );
+        $danfe = $this->danfe('', $xml);
+
+        $this->assertSame([7], array_values($danfe->tamanhosDoEndereco(40)));
+    }
+
+    /**
      * Rótulo, pontos e valor cabem na coluna (os pontos somem se for preciso); se nem assim cabem, o valor desce
      * para a linha de baixo, à direita, e o item cresce.
      */
@@ -1699,6 +1716,16 @@ class DanfeRtcTest extends TestCase
             public function enderecoDoEmitente()
             {
                 return $this->enderecoEmitente();
+            }
+
+            public function tamanhosDoEndereco($w)
+            {
+                $this->setDefaultFont('arial');
+                $this->printParameters('P', 'A4', 6, 6);
+                $this->render();
+                $medida = $this->pdf->medirTexto($this->enderecoEmitente(), $w, $this->fonteEndereco());
+
+                return array_unique(array_column($medida['linhas'], 1));
             }
 
             public function pontilhada($w, $rotulo, $valor)

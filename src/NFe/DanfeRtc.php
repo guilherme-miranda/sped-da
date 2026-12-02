@@ -832,7 +832,7 @@ class DanfeRtc extends Danfe
         $larguraTexto = !empty($this->logomarca) && in_array($this->logoAlign, ['L', 'R']) ? 2 * $w / 3 : $w;
         $xNome = $this->getTagValue($this->emit, 'xNome');
         $nome = $this->pdf->medirTexto($xNome, $larguraTexto, $this->fonteValor(10, 'B'));
-        $endereco = $this->pdf->medirTexto($this->enderecoEmitente(), $larguraTexto, $this->fonteValor());
+        $endereco = $this->pdf->medirTexto($this->enderecoEmitente(), $larguraTexto, $this->fonteEndereco());
         $texto = max(4.4, $nome['altura']) + $endereco['altura'] + 1.4;
         if (!empty($this->logomarca) && $this->logoAlign === 'C') {
             return 1.5 * ($texto + 1);
@@ -880,10 +880,21 @@ class DanfeRtc extends Danfe
         $nome = $this->getTagValue($this->emit, 'xNome');
         $aNome = $this->fonteValor(10, 'B');
         $hNome = max(4.4, $this->pdf->medirTexto($nome, $wt, $aNome)['altura']);
-        $hEndereco = $this->pdf->medirTexto($endereco, $wt, $this->fonteValor())['altura'];
+        $hEndereco = $this->pdf->medirTexto($endereco, $wt, $this->fonteEndereco())['altura'];
         $yt += max(0, ($ht - $hNome - $hEndereco) / 2);
         $this->pdf->textBox($xt, $yt, $wt, $hNome, $nome, $aNome, 'T', 'C', 0, '');
-        $this->pdf->textBox($xt, $yt + $hNome, $wt, $hEndereco, $endereco, $this->fonteValor(), 'T', 'C', 0, '');
+        $this->pdf->textBox($xt, $yt + $hNome, $wt, $hEndereco, $endereco, $this->fonteEndereco(), 'T', 'C', 0, '');
+    }
+
+    /**
+     * Endereço do emitente em 7 pt em todas as linhas: a linha que não cabe quebra em vez de encolher, senão
+     * ela sairia menor que as outras.
+     *
+     * @return array
+     */
+    protected function fonteEndereco()
+    {
+        return ['piso' => 7] + $this->fonteValor();
     }
 
     /**
