@@ -24,6 +24,55 @@ class DanfeRtcPdfTest extends TestCase
         $this->assertEqualsWithDelta($original[1] + 0.6 * $k, $rtc[1], 0.02);
     }
 
+    /**
+     * O quadro sai de cantos retos (retângulo), como no modelo da NT, e não arredondado como no Pdf.
+     */
+    public function testBordaDeCantosRetos()
+    {
+        $fonte = ['font' => 'Arial', 'size' => 10, 'style' => 'B'];
+        $rtc = new DanfeRtcPdf();
+        $rtc->addPage();
+        $rtc->textBox(10, 10, 40, 7, '6.917,56', $fonte, 'B', 'R', 1, '');
+        $rtc->textBox(10, 20, 40, 7, '', $fonte, 'B', 'R', 1, '');
+        $original = new Pdf();
+        $original->addPage();
+        $original->textBox(10, 10, 40, 7, '6.917,56', $fonte, 'B', 'R', 1, '');
+
+        $this->assertSame(2, preg_match_all('# re S\n#', $rtc->pages[1]));
+        $this->assertSame(0, preg_match_all('# c\s#', $rtc->pages[1]));
+        $this->assertGreaterThan(0, preg_match_all('# c\s#', $original->pages[1]));
+    }
+
+    /**
+     * A cor do $aFont pinta só o texto daquela chamada: depois dela o texto volta a ser preto.
+     */
+    public function testCorDoTextoValeSoParaAChamada()
+    {
+        $pdf = new DanfeRtcPdf();
+        $pdf->addPage();
+        $cinza = ['font' => 'Arial', 'size' => 6, 'style' => '', 'color' => [96, 96, 96]];
+        $pdf->textBox(10, 10, 40, 7, 'RÓTULO', $cinza, 'T', 'L', 0, '');
+        $pdf->textBox(10, 10, 40, 7, 'VALOR', ['font' => 'Arial', 'size' => 6, 'style' => ''], 'T', 'L', 0, '');
+
+        $this->assertStringContainsString('0.376 0.376 0.376 rg', $pdf->pages[1]);
+        $this->assertSame(1, preg_match('#0\.376 0\.376 0\.376 rg.*?\(R.TULO\) Tj ET Q\n.*?0 g BT.*?\(VALOR\)#s', $pdf->pages[1]));
+    }
+
+    /**
+     * O textBox90 gira o quadro dentro de q/Q, que desfaz a fonte escolhida lá dentro: duas chamadas
+     * seguidas com a mesma fonte precisam escolhê-la as duas vezes, senão a segunda sai na fonte anterior.
+     */
+    public function testTextoGiradoRepeteAFonteEmChamadasSeguidas()
+    {
+        $pdf = new DanfeRtcPdf();
+        $pdf->addPage();
+        $fonte = ['font' => 'Arial', 'size' => 8, 'style' => 'B'];
+        $pdf->textBox90(10, 100, 40, 5, 'UM', $fonte, 'T', 'L', 0, '');
+        $pdf->textBox90(20, 100, 40, 5, 'DOIS', $fonte, 'T', 'L', 0, '');
+
+        $this->assertSame(2, preg_match_all('#/F\d+ 8\.00 Tf#', $pdf->pages[1]));
+    }
+
     public function testSoADanfeRtcUsaODanfeRtcPdf()
     {
         $xml = file_get_contents(__DIR__ . '/fixtures/xml/nfe_rtc_minimo.xml');
