@@ -160,7 +160,87 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
   Aqui imprime `orig/CST` (regime normal) ou `orig/CSOSN` (Simples), igual à `Danfe`, e vazio se o
   item não tem ICMS. **Um patch do upstream em `cstItem()` volta a imprimir o CST do IBS/CBS** —
   confira. Testes em `tests/DanfeRtcTest.php` (`testColunaCst*`).
-- Fora do escopo, de propósito: QR Code e supressão do quadro de transportador.
+- **Fidelidade ao modelo da NT (dez/2026).** O leiaute foi refeito sobre as imagens da NT 2026.010
+  (retrato: pág. 8; paisagem: pág. 9): canhoto ("RECEBEMOS DE ... INDICADA AO LADO", data, assinatura
+  e bloco NF-e/Nº/série; em paisagem na lateral direita, na vertical), cabeçalho sem o título do emitente,
+  cada bloco com a faixa de título cinza como primeira linha do quadro e 2 mm de espaço entre blocos,
+  quadros de cantos retos (`DanfeRtcPdf`), proporções de colunas do modelo. Fonte da `Danfe`, menor:
+  título 7 pt negrito, rótulo 6 pt cinza, valor 7 pt regular, tudo alinhado à esquerda. O azul e o
+  tracejado do modelo só marcam o campo facultativo (4.4): não se imprimem. Regras de 4.4 aplicadas:
+  fatura e transportador somem sem dados (transportador: sem `transporta`/`vol`/`veicTransp`/`reboque`
+  e `modFrete` 9; frete por conta de alguém ainda é dado a mostrar); QR Code só com `infNFeSupl/qrCode`.
+- **Grade de itens.** Descrição, CST/CFOP, QTD/UN, VLR UNIT e VLR TOTAL seguem o modelo da NT (páginas 8 e 9):
+  retrato 21 / 7,1 / 7,5 / 8,7 / 8,7 % e paisagem 32,3 / 6,6 / 7,6 / 7,65 / 6,6 %. A coluna CST / CFOP cresce só o
+  que "CFOP..5102" e "CSOSN....0/101" pedem em 6 pt (cerca de 7,1% com CST e 8,2% com CSOSN em retrato). O resto
+  vai para BASES DE CÁLCULO, ALÍQUOTAS e VALOR DOS TRIBUTOS em proporção ao que cada uma pede para os pares
+  ("ICMS..12,00% / CBS..0,90%", "IBS MUN..0,00% / IS..5,00%") caberem em uma linha em 6 pt e as bases até
+  "IBS / CBS...9.999.999,99" (retrato: 12,4 / 18,3 / 16,3 % com CST e 12,2 / 18,0 / 15,7 % com CSOSN; paisagem: 10,3 / 15,2 / 13,7 %). Se não sobra para as três, as bases ficam
+  no mínimo e as alíquotas têm prioridade sobre os valores. Os tributos seguem em pares sem fechar grupo: a
+  retenção monofásica (`CBS RET`, `IBS RET`) sobe para o lado do último tributo normal; o par que não cabe em 6 pt
+  sai em 5 pt, as duas metades na mesma fonte (`tamanhoDoPar()`), e o que não cabe nem assim sai um por linha. O
+  desconto do item não sai (o modelo não tem; o `vDesc` fica no DESCONTO do total). Pontos entre rótulo
+  e valor em cinza 185 (o rótulo, 125); rodapé "NCM x / cClassTrib y" e unidade sem colchetes.
+- **Dado do XML nunca encolhe abaixo de 5 pt nem é cortado.** `DanfeRtcPdf::medirTexto()` encolhe o texto de
+  1 em 1 pt até 5 pt (a chave `piso` do `$aFont`, que `fonteValor()` já traz) e, se nem assim cabe, quebra em
+  linhas em 5 pt (palavra mais larga que a caixa é partida). A linha de campos cresce uma linha de texto por
+  quebra (`alturaCampos()`), o emitente aumenta a altura do cabeçalho, o canhoto a do texto de recebimento e o
+  bloco de veículo novo a dele; as estimativas de `cabeNaFolha1()` usam as mesmas alturas. Quadros adiados que
+  não cabem na folha 2 seguem na 3. Os textos fixos do cabeçalho ("DOCUMENTO AUXILIAR..." e "Consulte a
+  autenticidade...") ficam como aprovados. Na grade de itens, "ROTULO.....valor" tira os pontos, usa 5 pt e, por
+  fim, desce o valor para a linha de baixo, à direita (o item cresce); valores de QTD, UNIT e TOTAL que não cabem
+  quebram nos separadores de milhar. Mais de 12 formas de pagamento (sem duplicatas) mostram o mesmo aviso das
+  duplicatas. A mensagem da Sefaz (`xMsg`) abre o texto do fisco em vez de ir no rótulo.
+- **Números pela string do XML.** `formataDecimal()` agrupa milhares e arredonda (meio para cima, como o
+  `number_format` da Danfe) nas casas configuradas sem passar por float; as somas de volumes e pesos usam
+  `somaDecimal()`. O `infAdProd` sai inteiro (até 500 caracteres do schema, por `mb_substr`, gancho
+  `limitaInfAdProd()`), e o endereço só junta as partes que existem (`logradouro()`).
+- **Linhas condicionadas (4.4) por linha, não por campo.** FCP/FCP ST/DIFAL/FCP UF destino; ICMS
+  monofásico (BC, valor, BC retenção, valor retenção); IBS/CBS monofásicos; e os totais fora do modelo
+  (imposto de importação, ICMS UF remetente, PIS, COFINS). Cada linha sai inteira se algum valor dela for
+  maior que zero, com as quatro caixas nas larguras do modelo; a caixa cuja tag não existe no XML fica em
+  branco e a que existe com zero imprime 0,00. Ver `camposIcmsCondicionais()`/`camposMonoCondicionais()`.
+- **Fora do modelo, de propósito:** o quadro de fatura tem a grade FATURA/DUPLICATA | VENCIMENTO |
+  VALOR (3 por linha; `nDup` vazio ou "0" fica em branco), precedida, quando o XML tem `<fat>`, de uma linha
+  FATURA | VALOR ORIGINAL | DESCONTO | VALOR LÍQUIDO (o MOC 3.3.2 exige todos os dados da tag; a caixa DESCONTO só
+  existe se `vDesc` existe, e a linha fecha na largura do bloco; caixa vazia se outra tag não existe). As grades
+  de duplicatas e de PAGAMENTO são de três grupos por linha, e os que faltam na última linha saem como caixas vazias e sai com `fat` ou com `dup` (gancho `imprimeFatura()` na `Danfe`). O texto corrido da fatura não
+  sai (a linha de `fat` já traz os dados). Sem duplicatas e com `exibirTextoFatura` (padrão do fork) sai o quadro
+  PAGAMENTO, com as mesmas regras da `Danfe` (forma 90 não sai, e só ela não abre o quadro), no lugar da fatura, ou
+  logo depois da linha de `fat` se não há duplicatas. Mais de 12 duplicatas viram a linha de aviso da `Danfe`.
+- **Tipo de regime de apuração do IBS e da CBS:** facultativo (NT 4.4) e sem tag publicada: a caixa não é desenhada
+  e o CRT ocupa a linha toda; `tipoRegimeApuracao()` é o ponto único que devolverá o valor e dividirá a linha.
+- **O que a `Danfe` imprime e o modelo não mostra continua:** locais de retirada e de entrega, unidade
+  tributável, veículo novo (5 pt, três colunas sob o item, fechado por uma linha), lote/rastro, ANVISA e
+  FCI (`descricaoProduto()` da `Danfe`, com `descProdInfoComplemento`), contingência (chave adicional e
+  texto no "reservado ao fisco"), marcas d'água, `setQComCasasDec`/`setVUnComCasasDec`,
+  `setUsarLinhaTracejadaSeparacaoItens` e os totais que o modelo não tem (imposto de importação, ICMS UF do
+  remetente, PIS/COFINS, em linha própria; tributos aproximados na linha do total), só com valor maior que zero e respeitando
+  `exibirIcmsInterestadual`/`exibirPIS`. A inscrição municipal saiu do cabeçalho (o modelo só a tem no
+  ISSQN); arma e combustível a `Danfe` não imprime.
+- **Paginação conforme o MOC 7.0, Anexo II, 3.5.** A folha 1 leva todos os quadros e o quadro DADOS
+  ADICIONAIS no pé, na margem inferior; os itens ocupam o que sobra entre eles (se nada sobra, a grade
+  começa na folha 2). As folhas adicionais levam só o cabeçalho de identificação, a grade de itens e o que não
+  coube dos dados adicionais, em "DADOS ADICIONAIS (CONTINUAÇÃO)" depois dos itens (3.1.8). As informações
+  complementares e o reservado ao fisco saem em 7 pt, ou 6 pt se passam de 80 mm; a caixa da folha 1 tem a altura
+  do texto, sem passar do espaço que sobra depois dos quadros (no mínimo a faixa e um campo), e o resto vai para a
+  continuação. O QR Code pede 22 mm. O "FOLHA x/y" impresso é o total medido na montagem anterior (`monta()`
+  monta de novo quando o total muda), não a estimativa da `Danfe`, e da folha 2 em diante toda folha leva ao
+  menos um item, para a paginação sempre terminar.
+- **Fallback fora do MOC (só se os quadros não cabem na folha 1).** Se um quadro não deixa na folha 1 o lugar
+  do menor quadro de dados adicionais (7 pt: faixa e um campo), ele e os seguintes abrem a folha 2, e os itens
+  seguem depois deles; os dados adicionais continuam na folha 1. Em retrato isso não acontece (conferido em 96
+  combinações de retirada, entrega, 3/6/12 duplicatas, ISSQN, transportador e linhas condicionadas). Em paisagem
+  acontece com retirada e/ou entrega somadas a ISSQN, transportador e linhas condicionadas, ou com 12
+  duplicatas. O QR Code vai para a primeira folha de continuação quando a caixa da folha 1 não chega a 22 mm
+  (paisagem com quase tudo ligado e, em retrato, retirada + entrega + ISSQN + transportador + linhas ligadas).
+- **Canhoto opcional.** `setExibirCanhoto(false)` (padrão `true`) suprime o canhoto e a linha de picote: em retrato o
+  conteúdo sobe e a altura vira itens; em paisagem a largura útil é a da folha (`larguraUtil()`), e `qCanhoto`
+  vai a 0 para a estimativa da `Danfe` não reservar os 24 mm.
+- `Danfe` ganhou só quatro ganchos, sem mudar o PDF dela: `larguraFisco()`, `xPrimeiraFolhaPaisagem()`,
+  `alturaVeiculoNovo()` e `imprimeFatura()`. O resto (emitente com logo, marca d'água) o `DanfeRtc` refaz, porque o
+  `Danfe::header()` é um método só.
+- Armadilha do `Pdf::textBox90()`: o `q/Q` da rotação desfaz a fonte, e o cache de fonte do FPDF pula a
+  escolha seguinte quando é igual; o `DanfeRtcPdf` zera o cache antes e depois.
 - Os testes do upstream precisam de `setDefaultFont('arial')` + `printParameters('', 'A4', 6, 6)`
   (helpers `renderRtc()`/`renderDanfe()` em `DanfeRtcTest`). Com margem 6 mm e
   `exibirTextoFatura = true` (padrão do fork) as folhas levam menos itens que no upstream; os testes
@@ -463,7 +543,7 @@ alguém precisar.
 | Seguro da carga no DAMDFE | o fork não imprime o grupo `<seg>`; campos em definição |
 | Teste de regressão dos veículos novos | não existe — hoje só há validação manual |
 | PR #647 (flag de FCP) | tornaria a customização do FCP desnecessária |
-| PR #649 (IBS/CBS, Reforma Tributária) | **resolvido em 01/12/2026**: o `DanfeRtc` e a NT 2026.010 (item 4.3) entraram (§3). Falta o emissor-back instanciar o `DanfeRtc` (hoje usa `Danfe`), decidir o QR Code e a supressão do quadro de transportador (fora do escopo desta entrada) e a posição do quadro "Tipo de regime de apuração do IBS e da CBS", que o upstream deixa vazio até a tag ser publicada |
+| PR #649 (IBS/CBS, Reforma Tributária) | **resolvido em 01/12/2026**: o `DanfeRtc` e a NT 2026.010 (item 4.3) entraram (§3). Falta o emissor-back instanciar o `DanfeRtc` (hoje usa `Danfe`) e a origem do "Tipo de regime de apuração do IBS e da CBS", cuja caixa só sai quando `tipoRegimeApuracao()` tiver valor (a tag não foi publicada). QR Code e supressão do transportador foram feitos (§3) |
 | PR #609 (sobreposição de itens) | **não afeta o fork** — verificado em 14 combinações de duplicata × pagamento × itens, nenhuma perde item. O PR troca o `elseif` por `if` para imprimir fatura **e** pagamentos juntos; aqui o `elseif` foi mantido, então só um dos dois é impresso e o cálculo de altura bate. Só adotar se quiserem exibir os dois blocos |
 | Issue #568 (timeout com muitas tags `RASTRO`) | não investigado |
 | `infAdFisco` não é impresso no CT-e OS | `DacteOS.php:1552` concatena num `$texto` já consumido pelo `explode()` acima |

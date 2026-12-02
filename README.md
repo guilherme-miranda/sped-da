@@ -52,18 +52,25 @@ Para a geração dos documentos auxiliares devem feitas as seguintes consideraç
 
 ## DanfeRtc
 
-Leiaute da NT 2026.010 (Reforma Tributária do Consumo), em retrato e paisagem (segue o `tpImp` do XML quando `printParameters()` recebe a orientação vazia). A classe `NFePHP\DA\NFe\Danfe` permanece com o leiaute atual; a `DanfeRtc` desenha com o `DanfeRtcPdf` (texto afastado da borda), trocado em `Danfe::novoPdf()`.
+Leiaute da NT 2026.010 (Reforma Tributária do Consumo), em retrato e paisagem (segue o `tpImp` do XML quando `printParameters()` recebe a orientação vazia). A classe `NFePHP\DA\NFe\Danfe` permanece com o leiaute atual; a `DanfeRtc` desenha com o `DanfeRtcPdf` (quadros de cantos retos e texto afastado da borda), trocado em `Danfe::novoPdf()`.
 
 ```php
 $danfe = new \NFePHP\DA\NFe\DanfeRtc($xml);
 $pdf = $danfe->render();
 ```
 
-Só é impresso o que existe no XML (NT 2026.010, item 4.4): os totais condicionados (FCP, DIFAL, ICMS monofásico, IBS/CBS monofásicos) entram apenas com valor maior que zero, e cada item mostra só as linhas de base, alíquota e valor dos tributos que tem.
+Segue o modelo da NT na disposição, nos rótulos e nas proporções, com a fonte da `Danfe` em tamanho menor (título 7 pt negrito, rótulo 6 pt cinza, valor 7 pt regular). O fundo azul e a borda tracejada do modelo só marcam os campos facultativos (item 4.4) e não são impressos.
 
-- Itens: rótulo em cada valor (`ICMS 63,00 / CBS 4,50`), na ordem do modelo da NT; pares que não cabem na coluna vão um por linha.
+- Canhoto do modelo: no topo da folha 1 em retrato e na lateral direita, na vertical, em paisagem. `$danfe->setExibirCanhoto(false)` o suprime (NT 2026.010, item 4.4; MOC 3.3.1): em retrato o conteúdo sobe e ganha a altura para os itens, em paisagem a largura útil passa a ser a da folha.
+- Cabeçalho sem o título "Identificação do emitente"; a logo (`logoParameters()`) continua aceita. A inscrição municipal sai só no quadro do ISSQN.
+- Cada bloco tem a faixa de título cinza como primeira linha do quadro: destinatário, fatura/duplicatas, totais dos produtos e da nota, ICMS/IPI, IBS/CBS/IS, ISSQN, transportador e itens.
+- Só é impresso o que existe no XML (item 4.4): os totais condicionados saem em linhas inteiras com as quatro caixas em posição fixa, como no modelo (FCP e DIFAL; ICMS monofásico; IBS/CBS monofásicos; e os totais fora do modelo): a linha só aparece se algum valor dela for maior que zero, e a caixa cuja tag não existe no XML fica em branco. Cada item mostra só as linhas de base, alíquota e valor dos tributos que tem. A fatura é a grade FATURA/DUPLICATA, VENCIMENTO e VALOR, três por linha, precedida, com `<fat>`, de uma linha com FATURA, VALOR ORIGINAL, DESCONTO e VALOR LÍQUIDO (MOC 3.3.2); sai com `fat` ou com duplicatas, e some sem os dois; o transportador some sem `transporta`, `vol`, `veicTransp`, `reboque` nem frete por conta de alguém (`modFrete` diferente de 9).
+- O quadro do QR Code só sai com `infNFeSupl/qrCode`; sem ele, informações complementares e reservado ao fisco ocupam a largura toda.
+- Itens: rótulo, pontos e valor em cada tributo (`ICMS..........525,00`), na ordem do modelo; pares (`ICMS....12,00% / CBS....0,90%`) em sequência, a retenção (`CBS RET`, `IBS RET`) logo depois do último tributo normal; o par que não cabe em 6 pt sai em 5 pt, e o que não cabe nem assim vai um por linha. O desconto do item não sai (o modelo não o tem; o `vDesc` fica no DESCONTO do total da nota).
 - Monofasia (CST 620): padrão, retenção e retido anteriormente, ad valorem (R$ e %) e ad rem (quantidade e R$ por unidade tributável).
-- O quadro "Tipo de regime de apuração do IBS e da CBS" fica reservado até a tag ser publicada.
+- O quadro "Tipo de regime de apuração do IBS e da CBS" é facultativo e a tag ainda não existe: ele não é desenhado e o código do regime tributário ocupa a linha toda (`tipoRegimeApuracao()` devolve o texto quando a tag for publicada).
+- Continua o que a `Danfe` imprime e o modelo não mostra: locais de retirada e de entrega, unidade tributável, veículo novo (bloco na largura da grade, fechado por uma linha), lote e código ANVISA (`descProdInfoComplemento`), contingência, marcas d'água, imposto de importação, ICMS UF do remetente, PIS/COFINS e tributos aproximados (com as mesmas flags). Sem duplicatas e com `exibirTextoFatura` ligado (padrão do fork) sai o quadro PAGAMENTO com as formas de pagamento (`detPag`), como na `Danfe`; o texto corrido da fatura não sai, porque a linha FATURA / VALOR ORIGINAL / DESCONTO / VALOR LÍQUIDO já traz os dados de `<fat>`.
+- Paginação do MOC (Anexo II, 3.5): a folha 1 leva todos os quadros e os dados adicionais no pé; os itens ocupam o que sobra, e as folhas seguintes levam só itens e a continuação dos dados adicionais ("DADOS ADICIONAIS (CONTINUAÇÃO)"), em fonte de 6 pt no mínimo.
 
 ## Contribuindo
 Este é um projeto totalmente *OpenSource*, para usa-lo e modifica-lo você não paga absolutamente nada. Porém para continuarmos a mante-lo é necessário qua alguma contribuição seja feita, seja auxiliando na codificação, na documentação ou na realização de testes e identificação de falhas e BUGs.
