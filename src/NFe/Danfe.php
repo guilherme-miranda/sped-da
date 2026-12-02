@@ -94,6 +94,25 @@ class Danfe extends DaCommon
      */
     protected $ocultarUnidadeTributavel = false;
     /**
+     * Altura reservada ao quadro de impostos, em milímetros.
+     * O padrão 18 mm é o leiaute atual. DanfeRtc aumenta este valor.
+     *
+     * @var int
+     */
+    protected $hImposto = 18;
+    /**
+     * Altura reservada ao cabeçalho, em milímetros.
+     *
+     * @var int
+     */
+    protected $hCabecalho = 47;
+    /**
+     * Altura reservada ao título da grade de itens, em milímetros.
+     *
+     * @var int
+     */
+    protected $hCabecalhoItens = 4;
+    /**
      * XML NFe
      *
      * @var string
@@ -141,6 +160,17 @@ class Danfe extends DaCommon
      * @var integer
      */
     protected $qtdeItensProc;
+    /**
+     * Diferença, em mm, entre a altura que a folha 1 tem de fato para os itens e a estimada
+     * com alturas fixas por quadro. Medida na primeira montagem (monta).
+     *
+     * @var float
+     */
+    protected $ajusteFolha1 = 0.0;
+    /**
+     * @var float|null
+     */
+    protected $folgaFolha1;
     /*
      * NF-e processada
      *
@@ -399,6 +429,46 @@ class Danfe extends DaCommon
         $this->gerarInformacoesAutomaticas = filter_var($gerarInformacoesAutomaticas, FILTER_VALIDATE_BOOLEAN);
     }
 
+    /**
+     * O quadro de fatura/duplicatas sai quando há duplicatas.
+     *
+     * @return bool
+     */
+    protected function imprimeFatura()
+    {
+        return $this->dup->length > 0;
+    }
+
+    /**
+     * Largura do quadro "RESERVADO AO FISCO", usada para medir o texto do fisco.
+     *
+     * @return float
+     */
+    protected function larguraFisco()
+    {
+        return $this->wPrint - $this->wAdic - 2;
+    }
+
+    /**
+     * Posição horizontal da folha 1 em paisagem, depois do canhoto.
+     *
+     * @return float
+     */
+    protected function xPrimeiraFolhaPaisagem()
+    {
+        return 25;
+    }
+
+    /**
+     * Altura do bloco de veículo novo somada na contagem de folhas, a mesma que itens() soma.
+     *
+     * @return float
+     */
+    protected function alturaVeiculoNovo()
+    {
+        return 55;
+    }
+
     protected function calculoEspacoVericalDadosAdicionais()
     {
         $this->textoAdic = '';
@@ -488,7 +558,7 @@ class Danfe extends DaCommon
         //e infAdFisco longo, a caixa fica baixa demais e o texto do fisco vaza
         $infFisco = $this->getTagValue($this->infNFe, 'infAdFisco', '');
         if (!empty($infFisco)) {
-            $wFisco = $this->wPrint - $this->wAdic - 2;
+            $wFisco = $this->larguraFisco();
             $hfisco = 0;
             for ($f = 7; $f > 3; $f--) {
                 $this->pdf->setFont($this->fontePadrao, '', $f);
@@ -509,15 +579,79 @@ class Danfe extends DaCommon
     }
 
     /**
+     * Pdf onde o DANFE é desenhado; subclasses podem trocar o acabamento.
+     *
+     * @return Pdf
+     */
+    protected function novoPdf()
+    {
+        return new Pdf($this->orientacao, 'mm', $this->papel);
+    }
+
+    /**
      * monta
+     * A altura livre da folha 1 é estimada com alturas fixas por quadro, que não batem com o
+     * que é desenhado (ex.: mais de 7 duplicatas reservam 12 mm por grupo de 7 e imprimem uma
+     * linha de aviso). A primeira montagem mede onde a grade de itens começa; se a estimativa
+     * errou, monta de novo com a altura real, para a contagem de folhas e a grade da folha 1
+     * usarem o espaço que existe até os dados adicionais.
+     *
+     * @param string $logo
+     * @return void
+     */
+    protected function monta($logo = '')
+    {
+        $this->ajusteFolha1 = 0.0;
+        $this->folgaFolha1 = null;
+        $this->qtdeItensProc = 0;
+        $this->montaFolhas($logo);
+        if ($this->folgaFolha1 !== null && abs($this->folgaFolha1) >= 0.1) {
+            $this->ajusteFolha1 = $this->folgaFolha1;
+            $this->qtdeItensProc = 0;
+            $this->montaFolhas($logo);
+        }
+    }
+
+    /**
+     * Registra, na folha 1, quanto a grade de itens pode crescer (ou encolher) além de $hmax:
+     * os dados adicionais ficam presos ao pé da folha (dadosAdicionais) e a grade ocupa o
+     * título, 3 mm, mais a caixa de $hmax + 1. O quadro do ISSQN, quando impresso depois da grade
+     * (11 mm), sai do espaço da grade; sem isso ele invadiria os dados adicionais.
+     *
+     * @param float $y
+     * @param float $hmax
+     * @param int|string $pag
+     * @return void
+     */
+    protected function medirFolha1($y, $hmax, $pag)
+    {
+        if ((int) $pag === 1) {
+            $yDadosAdicionais = $this->maxH - (7 + $this->hdadosadic);
+            $hIssqn = $this->issqnAposAGrade() ? 11 : 0;
+            $this->folgaFolha1 = ($yDadosAdicionais - 4 - $hIssqn - $y) - $hmax;
+        }
+    }
+
+    /**
+     * O quadro do ISSQN é impresso depois da grade de itens (monta/montaFolhas).
+     *
+     * @return bool
+     */
+    protected function issqnAposAGrade()
+    {
+        return isset($this->ISSQNtot) && $this->getTagValue($this->ISSQNtot, 'vServ') > 0;
+    }
+
+    /**
      * Monta a DANFE conforme as informações fornecidas para a classe durante sua
      * construção. Constroi DANFEs com até 3 páginas podendo conter até 56 itens.
      * A definição de margens e posições iniciais para a impressão são estabelecidas
      * pelo conteúdo da funçao e podem ser modificados.
      *
-     * @return string O ID da NFe de 44 caracteres extraído do arquivo XML
+     * @param string $logo
+     * @return void
      */
-    protected function monta(
+    protected function montaFolhas(
         $logo = ''
     ) {
         $this->pdf       = '';
@@ -532,7 +666,7 @@ class Danfe extends DaCommon
             }
         }
         //instancia a classe pdf
-        $this->pdf = new Pdf($this->orientacao, 'mm', $this->papel);
+        $this->pdf = $this->novoPdf();
         //margens do PDF, em milímetros. Obs.: a margem direita é sempre igual à
         //margem esquerda. A margem inferior *não* existe na FPDF, é definida aqui
         //apenas para controle se necessário ser maior do que a margem superior
@@ -581,7 +715,8 @@ class Danfe extends DaCommon
         $qtdPag    = 0;
         if (isset($this->dup) && $this->dup->length > 0) {
             $qtdPag = $this->dup->length;
-        } elseif (isset($this->detPag) && $this->detPag->length > 0) {
+        } elseif ($this->exibirTextoFatura && isset($this->detPag) && $this->detPag->length > 0) {
+            // as formas de pagamento só ocupam espaço quando são impressas (exibirTextoFatura)
             $qtdPag = $this->detPag->length;
         }
         if (($qtdPag > 0) && ($qtdPag <= 7)) {
@@ -612,7 +747,7 @@ class Danfe extends DaCommon
         $this->hdadosadic = $this->calculoEspacoVericalDadosAdicionais();
 
         //altura disponivel para os campos da DANFE
-        $hcabecalho    = 47; //para cabeçalho
+        $hcabecalho    = $this->hCabecalho;
         $hdestinatario = 25; //para destinatario
         $hduplicatas   = 12; //para cada grupo de 7 duplicatas
         if (isset($this->entrega)) {
@@ -625,11 +760,11 @@ class Danfe extends DaCommon
         } else {
             $hlocalretirada = 0;
         }
-        $himposto    = 18; // para imposto
+        $himposto    = $this->hImposto;
         $htransporte = 25; // para transporte
         $hissqn      = 11; // para issqn
         $hfooter     = 5; // para rodape
-        $hCabecItens = 4; //cabeçalho dos itens
+        $hCabecItens = $this->hCabecalhoItens;
 
         $hOCUPADA    = $hcabecalho
             + $hdestinatario
@@ -641,7 +776,8 @@ class Danfe extends DaCommon
             + $this->hdadosadic
             + $hfooter
             + $hCabecItens
-            + $this->sizeExtraTextoFatura();
+            + $this->sizeExtraTextoFatura()
+            - $this->ajusteFolha1;
 
         //alturas disponiveis para os dados
         $hDispo1 = $this->hPrint - $hOCUPADA;
@@ -691,7 +827,8 @@ class Danfe extends DaCommon
             if ($hUsado > $hDispo) {
                 $totPag++;
                 $hDispo = $hDispo2;
-                $hUsado = $hCabecItens;
+                // o item que estourou abre a folha seguinte: sua altura já conta nela (como em itens())
+                $hUsado = $hCabecItens + $this->calculeHeight($itemProd, $mostrarUnidadeTributavel);
                 //$i--; // decrementa para readicionar o item que não coube nessa pagina na outra.
             }
             // Bloco de veiculo novo (0km). Precisa somar a mesma altura usada em
@@ -699,7 +836,7 @@ class Danfe extends DaCommon
             // de pagina, entao ele so pesa no item seguinte. Somar antes faz a
             // contagem quebrar cedo demais e gerar uma pagina repetida no fim.
             if (!empty($veicProd)) {
-                $hUsado += 55;
+                $hUsado += $this->alturaVeiculoNovo();
             }
             $i++;
         } //fim da soma das areas de itens usadas
@@ -714,7 +851,7 @@ class Danfe extends DaCommon
             $y = $this->canhoto($this->margesq, $this->margsup);
         } else {
             $this->canhoto($this->margesq, $this->margsup);
-            $x = 25;
+            $x = $this->xPrimeiraFolhaPaisagem();
         }
         //coloca o cabeçalho
         $y = $this->header($x, $y, $pag, $totPag);
@@ -740,7 +877,7 @@ class Danfe extends DaCommon
             }
         }
         //caso tenha boleto imprimir fatura
-        if ($this->dup->length > 0) {
+        if ($this->imprimeFatura()) {
             $y = $this->fatura($x, $y + 1);
         } elseif ($this->exibirTextoFatura) {
             //Se somente tiver a forma de pagamento sem pagamento não imprimir nada
@@ -2777,11 +2914,9 @@ class Danfe extends DaCommon
             $impostos .= $this->descricaoProdutoHelper($ICMSUFDest, "vICMSUFRemet", " vICMSUFRemet=%s");
         }
         $infAdProd = !empty($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue)
-            ? substr(
+            ? $this->limitaInfAdProd(
                 //$this->anfaveaDANFE($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue),
-                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue,
-                0,
-                500
+                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue
             )
             : '';
         //$infAdProd = '';
@@ -2834,6 +2969,17 @@ class Danfe extends DaCommon
         }
 
         return $texto;
+    }
+
+    /**
+     * Limite do infAdProd impresso: 500 bytes.
+     *
+     * @param string $texto
+     * @return string
+     */
+    protected function limitaInfAdProd($texto)
+    {
+        return substr($texto, 0, 500);
     }
 
     /**
@@ -3019,6 +3165,7 @@ class Danfe extends DaCommon
      */
     protected function itens($x, $y, &$nInicio, $hmax, $pag = 0, $totpag = 0, $hCabecItens = 7)
     {
+        $this->medirFolha1($y, $hmax, $pag);
         $oldX = $x;
         $oldY = $y;
         $totItens = $this->det->length;
