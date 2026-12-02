@@ -168,7 +168,8 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
   título 7 pt negrito, rótulo 6 pt cinza, valor 7 pt regular, tudo alinhado à esquerda. O azul e o
   tracejado do modelo só marcam o campo facultativo (4.4): não se imprimem. Regras de 4.4 aplicadas:
   fatura e transportador somem sem dados (transportador: sem `transporta`/`vol`/`veicTransp`/`reboque`
-  e `modFrete` 9; frete por conta de alguém ainda é dado a mostrar); QR Code só com `infNFeSupl/qrCode`.
+  e `modFrete` 9; frete por conta de alguém ainda é dado a mostrar; `vol` só conta com texto ou número maior
+  que zero, porque o emissor grava `<vol/>` vazio); QR Code só com `infNFeSupl/qrCode`.
 - **Grade de itens.** Descrição, CST/CFOP, QTD/UN, VLR UNIT e VLR TOTAL seguem o modelo da NT (páginas 8 e 9):
   retrato 21 / 7,1 / 7,5 / 8,7 / 8,7 % e paisagem 32,3 / 6,6 / 7,6 / 7,65 / 6,6 %. A coluna CST / CFOP cresce só o
   que "CFOP..5102" e "CSOSN....0/101" pedem em 6 pt (cerca de 7,1% com CST e 8,2% com CSOSN em retrato). O resto
@@ -236,8 +237,11 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
 - **Canhoto opcional.** `setExibirCanhoto(false)` (padrão `true`) suprime o canhoto e a linha de picote: em retrato o
   conteúdo sobe e a altura vira itens; em paisagem a largura útil é a da folha (`larguraUtil()`), e `qCanhoto`
   vai a 0 para a estimativa da `Danfe` não reservar os 24 mm.
-- `Danfe` ganhou só quatro ganchos, sem mudar o PDF dela: `larguraFisco()`, `xPrimeiraFolhaPaisagem()`,
-  `alturaVeiculoNovo()` e `imprimeFatura()`. O resto (emitente com logo, marca d'água) o `DanfeRtc` refaz, porque o
+- Os ganchos da `Danfe` para o `DanfeRtc` não mudam o PDF dela: `larguraFisco()`, `xPrimeiraFolhaPaisagem()`,
+  `alturaVeiculoNovo()`, `imprimeFatura()` e `limitaInfAdProd()`. O PDF da `Danfe` mudou, em relação a `40acc77`,
+  só pela paginação trazida na mesma sincronização ("Altura real da folha 1", a reserva das formas de pagamento
+  só com `exibirTextoFatura` e o total de folhas do §6): a grade da folha 1 cresce 1 a 3 mm até os dados
+  adicionais, e um item pode mudar de folha; o leiaute é o mesmo. O resto (emitente com logo, marca d'água) o `DanfeRtc` refaz, porque o
   `Danfe::header()` é um método só.
 - Armadilha do `Pdf::textBox90()`: o `q/Q` da rotação desfaz a fonte, e o cache de fonte do FPDF pula a
   escolha seguinte quando é igual; o `DanfeRtcPdf` zera o cache antes e depois.
@@ -492,7 +496,7 @@ sempre lista commits já avaliados; o ponto de partida é o marcador abaixo.
 | `95380a6` | `exibirInfAdProd` e `---` em `vTotTrib` | **rejeitado** | o fork trata `infAdProd` e os tributos aproximados de outra forma (nas informações adicionais); com o nosso `exibirValorTributos = false` o campo "TRIBUTOS APROXIMADOS" sairia `---` em todo DANFE |
 | `70b9326`, `794aaf9`, `5369644`, `7343724`, `b270eb9`, `a19f0ae` (#673–#676) | seguro e vale-pedágio no DAMDFE | **rejeitado** | o mantenedor reverteu os PRs (`a19f0ae`, "quebrando o layout e sobrepondo dados"). O que sobrou dá fatal error com `<seg>` sem `infSeg` (opcional no schema), troca `quantidadeChavesLayout` por `30 - $this->condutor->length` (nulo fora do rodoviário) e mexe na região do CIOT. O CPF do pagador do vale-pedágio (`CPFPg`) foi reimplementado no fork; o seguro será implementado no padrão do fork |
 | `f98437e`, `619f48a`, `cf13d40`, `cc8ea5d`, `3a5caf4` (#667, #672, #680) | DANFSe | indiferente | `Danfse` não é usado; pode entrar quando quiserem reduzir divergência |
-| `ea07622` (#649) | `DanfeRtc` e ganchos de altura na `Danfe` | **trazido** | DANFE da NT 2026.010, obrigatório desde 01/12/2026; a `Danfe` só ganhou propriedades com os mesmos valores de antes. PDF da `Danfe` idêntico |
+| `ea07622` (#649) | `DanfeRtc` e ganchos de altura na `Danfe` | **trazido** | DANFE da NT 2026.010, obrigatório desde 01/12/2026; a `Danfe` só ganhou propriedades com os mesmos valores de antes; este commit não muda o PDF da `Danfe` (a paginação da folha 1, de `ec6d56d`, muda) |
 | `c4d58b7` | grade de produtos do `DanfeRtc` | **trazido** | só `DanfeRtc` |
 | `f817920` | campos e itens do `DanfeRtc` | **trazido** | só `DanfeRtc` (README e CHANGELOG também) |
 | `87ae837` | texto afastado da borda (`DanfeRtcPdf`) | **trazido** | `Danfe::novoPdf()` devolve o mesmo `Pdf` de antes; só o `DanfeRtc` usa o `DanfeRtcPdf` |

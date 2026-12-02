@@ -2229,7 +2229,7 @@ class DanfeRtc extends Danfe
      * @param string $texto
      * @param string $alinhamento
      * @param array|null $aFont
-     * @return void
+     * @return int linhas da grade que o texto ocupou
      */
     protected function textoItem($x, $y, $w, $h, $texto, $alinhamento, $aFont = null)
     {
