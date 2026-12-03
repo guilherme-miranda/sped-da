@@ -531,6 +531,8 @@ ficaram com a mesma distribuição. Mudou onde a estimativa errava:
 7. ISSQN desenhado por cima dos dados adicionais com a medição da folha 1 do upstream (`ec6d56d`);
    corrigido em `medirFolha1()` (§3)
 8. `DanfeRtc` imprimia o CST do IBS/CBS no lugar do CST do ICMS na coluna "CST / CFOP" (§3)
+9. `descProdInfoLoteTxt = false` deixava `$med` indefinido em `Danfe::descricaoProduto()`: aviso de
+   variável indefinida (exceção no Laravel) e o código ANVISA sumia. Vale para `Danfe` e `DanfeRtc`
 
 ### O `DacteV4` foi removido
 

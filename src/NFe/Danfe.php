@@ -2925,9 +2925,9 @@ class Danfe extends DaCommon
             $infAdProd .= ' ';
         }
         $loteTxt = '';
+        // o código ANVISA sai com ou sem o lote: $med é lido fora do if
+        $med = $prod->getElementsByTagName("med")->item(0);
         if ($this->descProdInfoLoteTxt) {
-            $med = $prod->getElementsByTagName("med")->item(0);
-
             if (!empty($prod->getElementsByTagName("rastro"))) {
                 $rastro = $prod->getElementsByTagName("rastro");
                 if ($rastro->length === 1) {
