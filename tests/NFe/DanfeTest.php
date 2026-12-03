@@ -18,6 +18,23 @@ class DanfeTest extends TestCase
     }
 
     /**
+     * Com descProdInfoLoteTxt desligado, $med não era lido: aviso de variável indefinida e o código ANVISA
+     * do medicamento sumia, embora a opção só esconda lote e validade.
+     */
+    public function test_sem_lote_o_codigo_anvisa_continua(): void
+    {
+        $danfe = new Danfe(file_get_contents(TEST_FIXTURES . 'xml/nfe_rtc_extras.xml'));
+        $danfe->descProdInfoLoteTxt = false;
+        $danfe->setDefaultFont('arial');
+        $danfe->printParameters('P', 'A4', 6, 6);
+        $texto = (new Parser())->parseContent($danfe->render())->getText();
+
+        // o número quebra para a linha de baixo na coluna da descrição
+        $this->assertMatchesRegularExpression('/ANVISA:\s+1234567890123/', $texto);
+        $this->assertStringNotContainsString('Lote:', $texto);
+    }
+
+    /**
      * Mais de 7 duplicatas imprimem uma linha de aviso, mas a estimativa reservava 12 mm por
      * grupo de 7: em paisagem o 15º item ia sozinho para a folha 2. A folha 1 usa a altura real.
      */
