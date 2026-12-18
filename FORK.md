@@ -161,7 +161,8 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
   item não tem ICMS. **Um patch do upstream em `cstItem()` volta a imprimir o CST do IBS/CBS** —
   confira. Testes em `tests/DanfeRtcTest.php` (`testColunaCst*`).
 - **Fidelidade ao modelo da NT (dez/2026).** O leiaute foi refeito sobre as imagens da NT 2026.010
-  (retrato: pág. 8; paisagem: pág. 9): canhoto ("RECEBEMOS DE ... INDICADA AO LADO", data, assinatura
+  (retrato: pág. 8; paisagem: pág. 9): canhoto ("RECEBEMOS DE ... INDICADA AO LADO" e, como na `Danfe`,
+  emissão, valor total e destinatário com o endereço; data, assinatura
   e bloco NF-e/Nº/série; em paisagem na lateral direita, na vertical), cabeçalho sem o título do emitente,
   cada bloco com a faixa de título cinza como primeira linha do quadro e 2 mm de espaço entre blocos,
   quadros de cantos retos (`DanfeRtcPdf`), proporções de colunas do modelo. Fonte da `Danfe`, menor:

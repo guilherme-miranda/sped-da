@@ -333,8 +333,8 @@ class DanfeRtcTest extends TestCase
     }
 
     /**
-     * Canhoto do modelo da NT: texto de recebimento, data, assinatura e o bloco NF-e / número / série,
-     * no topo em retrato e na lateral em paisagem.
+     * Canhoto do modelo da NT: texto de recebimento (com emissão, valor total e destinatário, como na Danfe),
+     * data, assinatura e o bloco NF-e / número / série, no topo em retrato e na lateral em paisagem.
      *
      * @dataProvider orientacoes
      */
@@ -346,6 +346,8 @@ class DanfeRtcTest extends TestCase
         foreach ([
             'RECEBEMOS DE EMPRESA EXEMPLO LTDA OS PRODUTOS/SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA',
             'INDICADA AO',
+            'EMISSÃO: 03/11/2026 VALOR TOTAL: R$ 6.917,56',
+            'CLIENTE EXEMPLO LTDA - AVENIDA CLIENTE, 200 BOA VIAGEM Recife-PE',
             'DATA DE RECEBIMENTO',
             'IDENTIFICAÇÃO E ASSINATURA DO RECEBEDOR',
             'Nº 000.789.700',
@@ -353,6 +355,22 @@ class DanfeRtcTest extends TestCase
         ] as $trecho) {
             $this->assertStringContainsString($trecho, $texto);
         }
+    }
+
+    /**
+     * Nota de entrada: quem entrega é o remetente (dest) e o destinatário do canhoto é o emitente,
+     * com o endereço dele.
+     */
+    public function testCanhotoDaNotaDeEntradaTrocaAsPontas()
+    {
+        $xml = str_replace('<tpNF>1</tpNF>', '<tpNF>0</tpNF>', $this->xml('nfe_rtc_completa.xml'));
+        $texto = (new Parser())->parseContent($this->renderRtc($xml))->getPages()[0]->getText();
+
+        $this->assertStringContainsString('RECEBEMOS DE CLIENTE EXEMPLO LTDA OS PRODUTOS', $texto);
+        $this->assertStringContainsString(
+            'EMPRESA EXEMPLO LTDA - RUA EXEMPLO, 100 CENTRO Sao Miguel dos Campos-AL',
+            $texto
+        );
     }
 
     /**

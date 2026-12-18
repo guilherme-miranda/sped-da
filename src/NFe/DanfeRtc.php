@@ -458,12 +458,25 @@ class DanfeRtc extends Danfe
         if (!$this->exibirCanhoto) {
             return $y;
         }
-        // nota de entrada: quem entrega a mercadoria é o remetente (tag dest)
-        $nome = $this->getTagValue($this->ide, 'tpNF') === '0'
-            ? $this->getTagValue($this->dest, 'xNome')
-            : $this->getTagValue($this->emit, 'xNome');
-        $texto = 'RECEBEMOS DE ' . $nome
-            . ' OS PRODUTOS/SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO';
+        // nota de entrada: quem entrega é o remetente (tag dest) e quem recebe é o emitente
+        list($remetente, $destinatario, $ender) = $this->getTagValue($this->ide, 'tpNF') === '0'
+            ? [$this->dest, $this->emit, $this->enderEmit]
+            : [$this->emit, $this->dest, $this->enderDest];
+        $endereco = implode(' ', array_filter([
+            $this->logradouro($ender),
+            $this->getTagValue($ender, 'xBairro'),
+            implode('-', array_filter([
+                $this->getTagValue($ender, 'xMun'),
+                $this->getTagValue($ender, 'UF'),
+            ], 'strlen')),
+        ], 'strlen'));
+        // além do modelo da NT, como na Danfe: emissão, valor total e destinatário com o endereço
+        $texto = 'RECEBEMOS DE ' . $this->getTagValue($remetente, 'xNome')
+            . ' OS PRODUTOS/SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO.'
+            . ' EMISSÃO: ' . $this->dataDoIde('dEmi', 'dhEmi')
+            . ' VALOR TOTAL: R$ ' . $this->textoNumero($this->ICMSTot, 'vNF')
+            . ' DESTINATÁRIO: '
+            . implode(' - ', array_filter([$this->getTagValue($destinatario, 'xNome'), $endereco], 'strlen'));
         list($numero, $serie) = $this->numeroESerie();
         $aFont = ['font' => $this->fontePadrao, 'size' => 7, 'style' => 'B', 'piso' => DanfeRtcPdf::PISO_FONTE];
         $nf = [
