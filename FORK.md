@@ -92,6 +92,8 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
   (`switch ($qtdeNFe) { case > 1044 ... }`) foi trocada por cálculo genérico com
   `docsPrimeiraPag` / `docsPagAdic`. Passou a contar também `infNF` e `idDocAntEle`. O total sai de
   `totalPaginasDocOrig()`, usado também na primeira folha (antes saía sempre "1/1"; no aquaviário ainda sai).
+  Todos os tipos de documento formam uma lista só (`listaDocOrig()`), dividida entre as folhas: contar cada tipo em
+  separado sobrepunha o rodapé e perdia documentos quando havia NF-e e CT-e anterior juntos.
 - **Peso KG/TON automático** — se qualquer item tem `cUnid=01`, tudo sai em KG;
   senão, converte para TON.
 - **Coluna `QTDE(LTS)`** dedicada (unidade 04). O MMBTU (unidade 05) foi portado do

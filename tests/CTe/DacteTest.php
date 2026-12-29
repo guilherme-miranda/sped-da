@@ -58,6 +58,40 @@ class DacteTest extends TestCase
         $this->assertStringContainsString('1/3', $comNFe(141));
     }
 
+    public function test_nfe_e_cte_anterior_dividem_as_mesmas_folhas(): void
+    {
+        $nfe = '4126011111111100019155001%09d1000000011';
+        $cte = '4126012222222200019157001%09d1000000011';
+        $infDoc = $docAnt = '';
+        for ($i = 1; $i <= 36; $i++) {
+            $infDoc .= '<infNFe><chave>' . sprintf($nfe, $i) . '</chave></infNFe>';
+            $docAnt .= '<idDocAntEle><chCTe>' . sprintf($cte, $i) . '</chCTe></idDocAntEle>';
+        }
+        $xml = preg_replace(
+            ['~<tpCTe>3<~', '~<infDoc>.*</infDoc>~s'],
+            [
+                '<tpCTe>0<',
+                "<infDoc>{$infDoc}</infDoc><docAnt><emiDocAnt><idDocAnt>{$docAnt}</idDocAnt></emiDocAnt></docAnt>",
+            ],
+            file_get_contents(TEST_FIXTURES . 'xml/cte_substituto.xml')
+        );
+        $dacte = new Dacte($xml);
+        $dacte->setDefaultFont('arial');
+        $dacte->printParameters('P', 'A4', 5, 6);
+        $folhas = (new Parser())->parseContent($dacte->render())->getPages();
+
+        /* 24 documentos na primeira folha, somando os dois tipos, e o resto na segunda */
+        $this->assertCount(2, $folhas);
+        $primeira = $folhas[0]->getText();
+        $segunda = $folhas[1]->getText();
+        for ($i = 1; $i <= 36; $i++) {
+            $this->assertSame($i <= 24 ? 1 : 0, substr_count($primeira, sprintf($nfe, $i)));
+            $this->assertSame($i <= 24 ? 0 : 1, substr_count($segunda, sprintf($nfe, $i)));
+            $this->assertSame(0, substr_count($primeira, sprintf($cte, $i)));
+            $this->assertSame(1, substr_count($segunda, sprintf($cte, $i)));
+        }
+    }
+
     public function test_simplificado(): void
     {
         $texto = $this->textoDacte($this->xmlSimplificado());
