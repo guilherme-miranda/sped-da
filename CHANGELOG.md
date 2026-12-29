@@ -16,6 +16,7 @@ Todas as atualizações a partir de 30/05/206 devem observar os principios [Mant
 - Nothing
 
 ### Fixed
+- `Dacte`: NF-e e CT-e anterior no mesmo CT-e, acima de 24 documentos, saíam por cima do rodapé e parte não era impressa; as colunas do CT-e anterior ficam alinhadas às da NF-e.
 - `Dacte`: a primeira folha do CT-e normal com mais de uma folha saía "1/1"; agora traz o total (exceto no aquaviário).
 - `DanfeRtc`: dados do XML não encolhem abaixo de 5 pt (quebram em linhas e a caixa cresce), rótulo e valor da grade de itens não se sobrepõem, números saem da string do XML sem perder dígito, `infAdProd` sai inteiro sem partir UTF-8 e mais de 12 formas de pagamento mostram aviso.
 - Travessão e meia-risca saíam como "?" nas caixas de texto: o texto passa a ser convertido para Windows-1252, a codificação das fontes do FPDF.

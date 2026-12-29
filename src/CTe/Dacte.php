@@ -2583,7 +2583,6 @@ class Dacte extends DaCommon
         $texto = $descr3;
         $aFont = $this->formatPadrao;
         $this->pdf->textBox($x, $y, $w * 0.13, $h, $texto, $aFont, 'T', 'L', 0, '');
-        $auxX = $oldX;
         $yIniDados += 3;
 
 
@@ -2595,211 +2594,100 @@ class Dacte extends DaCommon
         $this->totPag = $this->totalPaginasDocOrig();
 
 
-        $contador = 0;
-        while ($contador < count($this->infNF)) {
-            if ($contador == $this->docsPrimeiraPag) {
-                break;
-            }
-
-            $mod = $this->infNF->item($contador)->getElementsByTagName('mod');
-            $tp = ($mod && $mod->length > 0) ? $mod->item(0)->nodeValue : '';
-            $cnpj = $this->formatCNPJCPF($this->rem);
-            $doc = $this->infNF->item($contador)->getElementsByTagName('serie')->item(0)->nodeValue;
-            $doc .= '/' . $this->infNF->item($contador)->getElementsByTagName('nDoc')->item(0)->nodeValue;
-            if ($auxX > $w * 0.90) {
-                $yIniDados = $yIniDados + 3.5;
-                $auxX = $oldX;
-            }
-            $texto = $tp;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            //$this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.23, $h, $texto, $aFont, 'T', 'L', 0, '');
-            //$auxX += $w * 0.09;
-            $auxX += $w * 0.07;
-            $texto = $cnpj;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.23, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.28;
-            $texto = $doc;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.13, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.15;
-
-            $contador++;
-        }
-
         foreach ($this->infNFe as $k => $d) {
             $chaveNFe = $this->infNFe->item($k)->getElementsByTagName('chave')->item(0)->nodeValue;
             $this->arrayNFe[] = $chaveNFe;
         }
 
-        $contador = 0;
-        while ($contador < count($this->arrayNFe)) {
-            if ($contador == $this->docsPrimeiraPag) {
-                break;
-            }
-            $tp = 'NF-e';
-            $chaveNFe = $this->arrayNFe[$contador];
-            $numNFe = substr($chaveNFe, 25, 9);
-            $serieNFe = substr($chaveNFe, 22, 3);
-            $doc = $serieNFe . '/' . $numNFe;
-            if ($auxX > $w * 0.90) {
-                $yIniDados = $yIniDados + 3.5;
-                $auxX = $oldX;
-            }
-            $texto = $tp;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.07;
-            $texto = $chaveNFe;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.28;
-            $texto = $doc;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.15;
-            $contador++;
+        $docs = array_slice($this->listaDocOrig(), 0, $this->docsPrimeiraPag);
+        $this->linhasDocOrig($docs, $oldX, $yIniDados, $w, $h);
+    }
+
+    /**
+     * listaDocOrig
+     * Todos os documentos originários, na ordem de impressão, para as folhas dividirem uma lista só.
+     *
+     * @return array
+     */
+    private function listaDocOrig()
+    {
+        $fonte = ['font' => $this->fontePadrao, 'size' => 7, 'style' => ''];
+        //posição de cada coluna e largura do texto dela, em fração da largura do quadro
+        $colunas = ['fonte' => $fonte, 'passos' => [0.07, 0.28, 0.15], 'larguras' => [0.10, 0.27, 0.30]];
+        $docs = [];
+
+        foreach ($this->infNF as $nf) {
+            $docs[] = [
+                'textos' => [
+                    $this->getTagValue($nf, 'mod'),
+                    $this->formatCNPJCPF($this->rem),
+                    $this->getTagValue($nf, 'serie') . '/' . $this->getTagValue($nf, 'nDoc'),
+                ],
+                'larguras' => [0.23, 0.23, 0.13],
+            ] + $colunas;
+        }
+        foreach ($this->infNFe as $nfe) {
+            $chave = $this->getTagValue($nfe, 'chave');
+            $docs[] = ['textos' => ['NF-e', $chave, substr($chave, 22, 3) . '/' . substr($chave, 25, 9)]] + $colunas;
+        }
+        foreach ($this->infOutros as $outro) {
+            $tpDoc = $this->getTagValue($outro, 'tpDoc');
+            $tipos = [
+                '00' => '00 - Declaração',
+                '10' => '10 - Dutoviário',
+                '99' => '99 - Outros: [' . $this->getTagValue($outro, 'descOutros') . ']',
+            ];
+            $dEmi = $this->getTagValue($outro, 'dEmi');
+            $dEmi = !empty($dEmi) ? 'Emissão: ' . date('d/m/Y', strtotime($dEmi)) : '';
+            $dPrev = $this->getTagValue($outro, 'dPrev');
+            $dPrev = !empty($dPrev) ? 'Entrega: ' . date('d/m/Y', strtotime($dPrev)) : '';
+            $docs[] = [
+                'textos' => [
+                    $tipos[$tpDoc] ?? $tpDoc,
+                    $dEmi . ' ' . $this->getTagValue($outro, 'vDocFisc', 'Valor: ') . ' ' . $dPrev,
+                    $this->getTagValue($outro, 'nDoc'),
+                ],
+                'fonte' => $this->formatPadrao,
+                'passos' => [0.09, 0.28, 0.14],
+            ] + $colunas;
+        }
+        foreach ($this->idDocAntEle as $anterior) {
+            $chave = $this->getTagValue($anterior, 'chCTe');
+            $docs[] = ['textos' => ['CT-e', $chave, substr($chave, 22, 3) . '/' . substr($chave, 25, 9)]] + $colunas;
+        }
+        foreach ($this->infCTeMultimodal as $multimodal) {
+            $chave = $this->getTagValue($multimodal, 'chCTeMultimodal');
+            $docs[] = [
+                'textos' => ['CT-e', $chave, substr($chave, 22, 3) . '/' . substr($chave, 25, 9)],
+                'fonte' => ['size' => 8] + $fonte,
+            ] + $colunas;
         }
 
-        foreach ($this->infOutros as $k => $d) {
-            $temp = $this->infOutros->item($k);
-            $tpDoc = $this->getTagValue($temp, "tpDoc");
-            $descOutros = $this->getTagValue($temp, "descOutros");
-            $nDoc = $this->getTagValue($temp, "nDoc");
-            $dEmi = $this->getTagValue($temp, "dEmi");
-            if (!empty($dEmi)) {
-                $dEmi = "Emissão: " . date('d/m/Y', strtotime($this->getTagValue($temp, "dEmi")));
-            }
-            $vDocFisc = $this->getTagValue($temp, "vDocFisc", "Valor: ");
-            $dPrev = $this->getTagValue($temp, "dPrev");
-            $dPrev = !empty($dPrev) ? ("Entrega: " . date('d/m/Y', strtotime($this->getTagValue($temp, "dPrev")))) : '';
-            switch ($tpDoc) {
-                case "00":
-                    $tpDoc = "00 - Declaração";
-                    break;
-                case "10":
-                    $tpDoc = "10 - Dutoviário";
-                    break;
-                case "99":
-                    $tpDoc = "99 - Outros: [" . $descOutros . "]";
-                    break;
-                default:
-                    break;
-            }
-            $numeroDocumento = $nDoc;
-            $cnpjChave = $dEmi . " " . $vDocFisc . " " . $dPrev;
-            if ($auxX > $w * 0.90) {
-                $yIniDados = $yIniDados + 4;
-                $auxX = $oldX;
-            }
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $tpDoc, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.09;
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $cnpjChave, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.28;
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $nDoc, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.14;
-        }
+        return $docs;
+    }
 
-        $contador = 0;
-        while ($contador < count($this->idDocAntEle)) {
-            if ($contador == $this->docsPrimeiraPag) {
-                break;
-            }
-            $tp = 'CT-e';
-            $chaveCTe = $this->idDocAntEle->item($contador)->getElementsByTagName('chCTe')->item(0)->nodeValue;
-            $numCTe = substr($chaveCTe, 25, 9);
-            $serieCTe = substr($chaveCTe, 22, 3);
-            $doc = $serieCTe . '/' . $numCTe;
+    /**
+     * linhasDocOrig
+     * Imprime os documentos originários em duas colunas.
+     *
+     * @param array $docs itens de listaDocOrig()
+     * @param number $x Posição horizontal canto esquerdo
+     * @param number $y Posição vertical da primeira linha
+     * @param number $w Largura do quadro
+     * @param number $h Altura do quadro
+     */
+    private function linhasDocOrig(array $docs, $x, $y, $w, $h)
+    {
+        $auxX = $x;
+        foreach ($docs as $doc) {
             if ($auxX > $w * 0.90) {
-                $yIniDados = $yIniDados + 3.5;
-                $auxX = $oldX;
+                $y += 3.5;
+                $auxX = $x;
             }
-            $texto = $tp;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.09;
-            $texto = $chaveCTe;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.28;
-            $texto = $doc;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 7,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.14;
-            $contador++;
-        }
-
-        foreach ($this->infCTeMultimodal as $k => $d) {
-            $tp = 'CT-e';
-            $chaveCTe = $this->infCTeMultimodal->item($k)->getElementsByTagName('chCTeMultimodal')->item(0)->nodeValue;
-            $numCTe = substr($chaveCTe, 25, 9);
-            $serieCTe = substr($chaveCTe, 22, 3);
-            $doc = $serieCTe . '/' . $numCTe;
-            if ($auxX > $w * 0.90) {
-                $yIniDados = $yIniDados + 4;
-                $auxX = $oldX;
+            foreach ($doc['textos'] as $i => $texto) {
+                $this->pdf->textBox($auxX, $y, $w * $doc['larguras'][$i], $h, $texto, $doc['fonte'], 'T', 'L', 0, '');
+                $auxX += $w * $doc['passos'][$i];
             }
-            $texto = $tp;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 8,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.09;
-            $texto = $chaveCTe;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 8,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.28;
-            $texto = $doc;
-            $aFont = array(
-                'font' => $this->fontePadrao,
-                'size' => 8,
-                'style' => ''
-            );
-            $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX += $w * 0.14;
         }
     }
 
@@ -2831,7 +2719,8 @@ class Dacte extends DaCommon
 
         $contador = $this->docsPrimeiraPag;
 
-        $qtdDocs = count($this->infNFe) + count($this->infNF) + count($this->infOutros) + count($this->idDocAntEle) + count($this->infCTeMultimodal);
+        $docs = $this->listaDocOrig();
+        $qtdDocs = count($docs);
 
         for ($i = 2; $i <= $this->totPag; $i++) {
 
@@ -2909,131 +2798,9 @@ class Dacte extends DaCommon
             $texto = $descr3;
             $aFont = $this->formatPadrao;
             $this->pdf->textBox($x, $y, $w * 0.13, $h, $texto, $aFont, 'T', 'L', 0, '');
-            $auxX = $oldX;
             $yIniDados += 3;
-            while ($contador < (count($this->arrayNFe))) {
-                if ($contador % ($this->docsPagAdic * ($i - 1) + $this->docsPrimeiraPag) == 0) {
-                    break;
-                }
-                $tp = 'NF-e';
-                $chaveNFe = $this->arrayNFe[$contador];
-                $numNFe = substr($chaveNFe, 25, 9);
-                $serieNFe = substr($chaveNFe, 22, 3);
-                $doc = $serieNFe . '/' . $numNFe;
-                if ($auxX > $w * 0.90) {
-                    $yIniDados = $yIniDados + 3.5;
-                    $auxX = $oldX;
-                }
-                $texto = $tp;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.07;
-                $texto = $chaveNFe;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.28;
-                $texto = $doc;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.15;
-                $contador++;
-            }
-
-            while ($contador < count($this->infNF)) {
-                if ($contador % ($this->docsPagAdic * ($i - 1) + $this->docsPrimeiraPag) == 0) {
-                    break;
-                }
-
-                $mod = $this->infNF->item($contador)->getElementsByTagName('mod');
-                $tp = ($mod && $mod->length > 0) ? $mod->item(0)->nodeValue : '';
-                $cnpj = $this->formatCNPJCPF($this->rem);
-                $doc = $this->infNF->item($contador)->getElementsByTagName('serie')->item(0)->nodeValue;
-                $doc .= '/' . $this->infNF->item($contador)->getElementsByTagName('nDoc')->item(0)->nodeValue;
-                if ($auxX > $w * 0.90) {
-                    $yIniDados = $yIniDados + 3.5;
-                    $auxX = $oldX;
-                }
-                $texto = $tp;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                //$this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.23, $h, $texto, $aFont, 'T', 'L', 0, '');
-                //$auxX += $w * 0.09;
-                $auxX += $w * 0.07;
-                $texto = $cnpj;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.23, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.28;
-                $texto = $doc;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.13, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.15;
-
-                $contador++;
-            }
-
-            while ($contador < count($this->idDocAntEle)) {
-                if ($contador % ($this->docsPagAdic * ($i - 1) + $this->docsPrimeiraPag) == 0) {
-                    break;
-                }
-                $tp = 'CT-e';
-                $chaveCTe = $this->idDocAntEle->item($contador)->getElementsByTagName('chCTe')->item(0)->nodeValue;
-                $numCTe = substr($chaveCTe, 25, 9);
-                $serieCTe = substr($chaveCTe, 22, 3);
-                $doc = $serieCTe . '/' . $numCTe;
-                if ($auxX > $w * 0.90) {
-                    $yIniDados = $yIniDados + 3.5;
-                    $auxX = $oldX;
-                }
-                $texto = $tp;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.10, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.09;
-                $texto = $chaveCTe;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.27, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.28;
-                $texto = $doc;
-                $aFont = array(
-                    'font' => $this->fontePadrao,
-                    'size' => 7,
-                    'style' => ''
-                );
-                $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
-                $auxX += $w * 0.14;
-                $contador++;
-            }
+            $this->linhasDocOrig(array_slice($docs, $contador, $this->docsPagAdic), $oldX, $yIniDados, $w, $h);
+            $contador += $this->docsPagAdic;
         }
     }
 
