@@ -90,13 +90,23 @@ merge que traga a linha do upstream reverte o comportamento sem gerar conflito.
   encolhendo `docsPrimeiraPag` para abrir espaço.
 - **Paginação de documentos originários reescrita** — a tabela hardcoded de 11 faixas
   (`switch ($qtdeNFe) { case > 1044 ... }`) foi trocada por cálculo genérico com
-  `docsPrimeiraPag` / `docsPagAdic`. Passou a contar também `infNF` e `idDocAntEle`.
+  `docsPrimeiraPag` / `docsPagAdic`. Passou a contar também `infNF` e `idDocAntEle`. O total sai de
+  `totalPaginasDocOrig()`, usado também na primeira folha (antes saía sempre "1/1"; no aquaviário ainda sai).
 - **Peso KG/TON automático** — se qualquer item tem `cUnid=01`, tudo sai em KG;
   senão, converte para TON.
 - **Coluna `QTDE(LTS)`** dedicada (unidade 04). O MMBTU (unidade 05) foi portado do
   upstream para a coluna `QTDE(VOL)`, na linha de baixo.
 - Margens configuráveis, QR Code com posição/tamanho parametrizáveis, layout em
   colunas dinâmicas (`$wa`/`$xa`) no lugar de offsets fixos.
+- **CT-e Simplificado (`tpCTe` 5 e 6, só modal rodoviário)** — não existe no upstream. O `loadDoc()` detecta o tipo;
+  `carregaSimplificado()` põe totais, componentes, tomador e medidas no formato que os quadros do CT-e normal leem, e
+  `montaSimplificado()` monta as folhas num fluxo próprio, para não mexer no `monta()` do CT-e normal. O fisco não
+  publicou modelo de DACTE para ele (conferido em 29/12/2026: MOC 4.00 Anexo II e NTs até a CT-e 2027.001). São
+  decisões nossas: os quadros de remetente, destinatário, expedidor e recebedor não saem e a altura deles vai para o de
+  documentos originários; este lista cada prestação (municípios e valores) com as suas chaves; o município de
+  início/término só sai no cabeçalho se for o mesmo em todas as prestações. O texto do "TIPO DO CTE" é o oficial da NT 2024.002 e do XSD
+  ("CTe Simplificado" e "Substituição CTe Simplificado", este em 6 pt para caber em uma linha).
+  Sem os quatro quadros, o papel do tomador (`toma/toma`) sai no título: "TOMADOR DO SERVIÇO (DESTINATÁRIO):".
 
 ### CT-e OS (`src/CTe/DacteOS.php`)
 
