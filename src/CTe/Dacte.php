@@ -104,6 +104,7 @@ class Dacte extends DaCommon
     protected $fontSizeObs = 7.5; // Tamanho da fonte das observações
     protected $docsPrimeiraPagOriginal = 24; // Valor original para reset
     protected $hDocOrig = 35; // Altura calculada dos documentos originários
+    protected $simplificado = false; // CT-e Simplificado (tpCTe 5 ou 6)
 
     /**
      * __construct
@@ -224,6 +225,10 @@ class Dacte extends DaCommon
             $this->protCTe = $this->dom->getElementsByTagName("protCTe")->item(0);
             //01-Rodoviário; //02-Aéreo; //03-Aquaviário; //04-Ferroviário;//05-Dutoviário
             $this->modal = $this->getTagValue($this->ide, "modal");
+            $this->simplificado = in_array($this->tpCTe, ['5', '6'], true);
+            if ($this->simplificado) {
+                $this->carregaSimplificado();
+            }
         }
     }
 
@@ -330,6 +335,14 @@ class Dacte extends DaCommon
         
         //calculo do numero de páginas ???
         $totPag = 1;
+        if ($this->simplificado) {
+            $this->montaSimplificado($xInic, $yInic);
+            return;
+        }
+        //o aquaviário (modal 3) pagina os documentos em detCont()
+        if ($this->tpCTe == '0' && $this->modal != '3') {
+            $totPag = $this->totalPaginasDocOrig();
+        }
         //montagem da primeira página
         $pag = 1;
         $x = $xInic;
@@ -629,10 +642,19 @@ class Dacte extends DaCommon
             case '3':
                 $texto = 'Substituto';
                 break;
+            case '5':
+                $texto = 'CTe Simplificado';
+                break;
+            case '6':
+                $texto = 'Substituição CTe Simplificado';
+                break;
             default:
                 $texto = 'ERRO' . $tpCTe;
         }
         $aFont = $this->formatNegrito;
+        if ($tpCTe == '6') {
+            $aFont['size'] = 6; //para o texto oficial caber em uma linha
+        }
         $this->pdf->textBox($x, $y1 + 3, $w * 0.5, $h1, $texto, $aFont, 'T', 'C', 0, '', false);
         //TIPO DO SERVIÇO
         $texto = 'TIPO DO SERVIÇO';
@@ -976,6 +998,9 @@ class Dacte extends DaCommon
         );
         $this->pdf->textBox($x, $y, $w, $h, $texto, $aFont, 'T', 'L', 1, '');
         $texto = $this->getTagValue($this->ide, "xMunIni") . ' - ' . $this->getTagValue($this->ide, "UFIni");
+        if ($this->simplificado) {
+            $texto = $this->localPrestacaoSimplificado('Ini');
+        }
         $aFont = $this->formatNegrito;
         $this->pdf->textBox($x, $y + 3.5, $w, $h, $texto, $aFont, 'T', 'L', 0, '');
         //DESTINO DA PRESTAÇÃO
@@ -990,6 +1015,9 @@ class Dacte extends DaCommon
         );
         $this->pdf->textBox($x, $y, $w, $h, $texto, $aFont, 'T', 'L', 0, '');
         $texto = $this->getTagValue($this->ide, "xMunFim") . ' - ' . $this->getTagValue($this->ide, "UFFim");
+        if ($this->simplificado) {
+            $texto = $this->localPrestacaoSimplificado('Fim');
+        }
         $aFont = $this->formatNegrito;
         $this->pdf->textBox($x, $y + 3.5, $w, $h, $texto, $aFont, 'T', 'L', 0, '');
         //#########################################################################
@@ -1493,11 +1521,20 @@ class Dacte extends DaCommon
         $w = $maxW;
         $h = 10;
         $texto = 'TOMADOR DO SERVIÇO:';
+        $xNome = 27;
+        if ($this->simplificado) {
+            $texto = $this->tituloTomadorSimplificado();
+        }
         $aFont = $this->formatPadrao;
         $this->pdf->textBox($x, $y, $w, $h, $texto, $aFont, 'T', 'L', 1, '');
+        if ($this->simplificado) {
+            //o título varia com o papel do tomador: o nome começa logo depois dele
+            $xNome = $this->pdf->getStringWidth(mb_convert_encoding($texto, 'ISO-8859-1', 'UTF-8')) + 1.2;
+        }
         $aFont = $this->formatNegrito;
         $texto = $this->getTagValue($this->toma, "xNome");
-        $this->pdf->textBox($x + 27, $y - 0.3, $w - ($maxW * 0.60), $h, $texto, $aFont, 'T', 'L', 0, '');
+        $wNome = $w - ($maxW * 0.60) - ($xNome - 27);
+        $this->pdf->textBox($x + $xNome, $y - 0.3, $wNome, $h, $texto, $aFont, 'T', 'L', 0, '');
         $x = $maxW * 0.60;
         $texto = 'MUNICÍPIO:';
         $aFont = $this->formatPadrao;
@@ -2555,7 +2592,7 @@ class Dacte extends DaCommon
             $this->flagDocOrigContinuacao = 1;
         }
 
-        $this->totPag = (int) ceil(($qtdDocs - $this->docsPrimeiraPag) / $this->docsPagAdic) + 1;
+        $this->totPag = $this->totalPaginasDocOrig();
 
 
         $contador = 0;
@@ -2764,6 +2801,20 @@ class Dacte extends DaCommon
             $this->pdf->textBox($auxX, $yIniDados, $w * 0.30, $h, $texto, $aFont, 'T', 'L', 0, '');
             $auxX += $w * 0.14;
         }
+    }
+
+    /**
+     * totalPaginasDocOrig
+     * Total de folhas da DACTE conforme a quantidade de documentos originários.
+     *
+     * @return int
+     */
+    private function totalPaginasDocOrig()
+    {
+        $qtdDocs = count($this->infNFe) + count($this->infNF) + count($this->infOutros)
+            + count($this->idDocAntEle) + count($this->infCTeMultimodal);
+
+        return (int) ceil(($qtdDocs - $this->docsPrimeiraPag) / $this->docsPagAdic) + 1;
     }
 
     /**
@@ -4165,5 +4216,246 @@ class Dacte extends DaCommon
         // prepare a base64 encoded "data url"
         $pic = 'data://text/plain;base64,' . base64_encode($qrcode);
         $this->pdf->image($pic, $x, $yQr, $wQr, $hQr, 'PNG');
+    }
+
+    /**
+     * carregaSimplificado
+     * O CT-e Simplificado (tpCTe 5 e 6, NT 2024.002) guarda em outras tags o que os quadros da DACTE leem.
+     * Aqui esses dados são postos no formato do CT-e normal, para usar os mesmos métodos de impressão.
+     */
+    private function carregaSimplificado()
+    {
+        $this->cteProc = $this->dom->getElementsByTagName("cteSimpProc")->item(0);
+        $this->chaveCTeRef = $this->getTagValue($this->infCteSub, "chCte");
+        //o primeiro "toma" é o grupo do tomador, o segundo é o código que fica dentro dele
+        $this->toma = $this->dom->getElementsByTagName("toma")->item(0);
+        $this->enderToma = $this->dom->getElementsByTagName("enderToma")->item(0);
+
+        //os valores do documento ficam em "total" e os componentes em cada prestação (somados aqui por nome)
+        $componentes = [];
+        foreach ($this->Comp as $comp) {
+            $nome = $this->getTagValue($comp, "xNome");
+            $componentes[$nome] = ($componentes[$nome] ?? 0) + (float) $this->getTagValue($comp, "vComp");
+        }
+        $total = $this->dom->getElementsByTagName("total")->item(0);
+        $this->vPrest = $this->dom->createElement("vPrest");
+        $this->vPrest->appendChild(
+            $this->dom->createElement("vTPrest", (float) $this->getTagValue($total, "vTPrest"))
+        );
+        $this->vPrest->appendChild(
+            $this->dom->createElement("vRec", (float) $this->getTagValue($total, "vTRec"))
+        );
+        foreach ($componentes as $nome => $valor) {
+            $comp = $this->dom->createElement("Comp");
+            $comp->appendChild($this->dom->createElement("xNome"))
+                ->appendChild($this->dom->createTextNode((string) $nome));
+            $comp->appendChild($this->dom->createElement("vComp", $valor));
+            $this->vPrest->appendChild($comp);
+        }
+        $this->Comp = $this->vPrest->getElementsByTagName("Comp");
+
+        //o tipo da medida é código no simplificado e texto no CT-e normal
+        $medidas = ['02' => 'PESO BRUTO', '05' => 'PESO BASE DE CALCULO'];
+        foreach ($this->infQ as $infQ) {
+            $tpMed = $infQ->getElementsByTagName("tpMed")->item(0);
+            if (!empty($tpMed) && isset($medidas[$tpMed->nodeValue])) {
+                $tpMed->nodeValue = $medidas[$tpMed->nodeValue];
+            }
+        }
+    }
+
+    /**
+     * montaSimplificado
+     * Monta a DACTE do CT-e Simplificado: o modelo do modal rodoviário do MOC, com as prestações
+     * no quadro de documentos originários.
+     *
+     * @param number $x Posição horizontal canto esquerdo
+     * @param number $y Posição vertical canto superior
+     */
+    private function montaSimplificado($x, $y)
+    {
+        if ($this->modal != '1') {
+            throw new \Exception('DACTE do CT-e Simplificado disponível somente para o modal rodoviário.');
+        }
+        //altura do quadro de documentos originários do rodoviário (50) mais a dos quadros de remetente, destinatário,
+        //expedidor e recebedor (38), que não existem no simplificado, cedendo espaço às observações
+        $h = 88 - max(0, $this->hObservacao - 18.8);
+        $linhasPrimeiraPag = (int) floor(($h - 6.4) / 3.5);
+        $paginas = $this->paginasPrestacoes($linhasPrimeiraPag, (int) ($this->docsPagAdic / 2));
+        $totPag = count($paginas);
+
+        $y = $this->canhoto($x, $y);
+        $y = $this->cabecalho($x, $y, 1, $totPag);
+        $this->tomador($x, $y);
+        $y += 10;
+        $this->descricaoCarga($x, $y);
+        $y += 17;
+        $this->compValorServ($x, $y);
+        $y += 25;
+        $this->impostos($x, $y);
+        $y += 13;
+        $this->quadroPrestacoes($x, $y, $h, 'DOCUMENTOS ORIGINÁRIOS', $paginas[0]);
+        $y += $h;
+        $this->observacao($x, $y);
+        $y += $this->hObservacao;
+        $this->modalRod($x, $y);
+        $y += 7.9;
+        $this->dadosAdic($x, $y, 1, $totPag);
+
+        for ($pag = 2; $pag <= $totPag; $pag++) {
+            $this->pdf->AddPage($this->orientacao, $this->papel);
+            $y = $this->cabecalho($this->margesq, $this->margsup, $pag, $totPag);
+            $linhas = $paginas[$pag - 1];
+            $h = 7 + count($linhas) * 3.5;
+            $this->quadroPrestacoes($x, $y, $h, 'DOCUMENTOS ORIGINÁRIOS - CONTINUAÇÃO', $linhas);
+        }
+    }
+
+    /**
+     * tituloTomadorSimplificado
+     * Sem os quadros de remetente, destinatário, expedidor e recebedor, o título diz qual deles é o tomador.
+     *
+     * @return string
+     */
+    private function tituloTomadorSimplificado()
+    {
+        $papeis = ['REMETENTE', 'EXPEDIDOR', 'RECEBEDOR', 'DESTINATÁRIO', 'TERCEIRO'];
+        $codigo = $this->getTagValue($this->toma, "toma");
+
+        return 'TOMADOR DO SERVIÇO' . (isset($papeis[$codigo]) ? " ({$papeis[$codigo]})" : '') . ':';
+    }
+
+    /**
+     * localPrestacaoSimplificado
+     * O município fica em cada prestação: só sai no cabeçalho se for o mesmo em todas, senão sai só a UF.
+     *
+     * @param string $ponta Ini ou Fim
+     * @return string
+     */
+    private function localPrestacaoSimplificado($ponta)
+    {
+        $uf = $this->getTagValue($this->ide, "UF" . $ponta);
+        $municipios = [];
+        foreach ($this->dom->getElementsByTagName("det") as $det) {
+            $municipios[$this->getTagValue($det, "cMun" . $ponta)] = $this->getTagValue($det, "xMun" . $ponta);
+        }
+        return count($municipios) == 1 ? reset($municipios) . ' - ' . $uf : $uf;
+    }
+
+    /**
+     * paginasPrestacoes
+     * Distribui pelas folhas as linhas do quadro: uma com os dados de cada prestação e as dos seus documentos,
+     * dois por linha. A prestação que passa de uma folha para outra repete a linha dos dados.
+     *
+     * @param int $linhasPrimeiraPag quantas linhas cabem na primeira folha
+     * @param int $linhasPagAdic quantas linhas cabem em cada folha adicional
+     * @return array linhas de cada folha
+     */
+    private function paginasPrestacoes($linhasPrimeiraPag, $linhasPagAdic)
+    {
+        $ufIni = $this->getTagValue($this->ide, "UFIni");
+        $ufFim = $this->getTagValue($this->ide, "UFFim");
+        $paginas = [[]];
+        $pag = 0;
+        if ($this->tpCTe == '6') {
+            $chave = $this->formatField($this->chaveCTeRef, $this->formatoChave);
+            $paginas[0][] = ['texto' => 'CHAVE DO CT-E SUBSTITUÍDO: ' . $chave];
+        }
+        foreach ($this->dom->getElementsByTagName("det") as $det) {
+            $numero = 'PRESTAÇÃO ' . $det->getAttribute("nItem");
+            $dados = [
+                'trecho' => $this->getTagValue($det, "xMunIni") . ' - ' . $ufIni . ' > '
+                    . $this->getTagValue($det, "xMunFim") . ' - ' . $ufFim,
+                'vPrest' => number_format((float) $this->getTagValue($det, "vPrest"), 2, ",", "."),
+                'vRec' => number_format((float) $this->getTagValue($det, "vRec"), 2, ",", "."),
+            ];
+            foreach (array_chunk($this->documentosPrestacao($det), 2) ?: [[]] as $k => $documentos) {
+                $livres = ($pag == 0 ? $linhasPrimeiraPag : $linhasPagAdic) - count($paginas[$pag]);
+                $novaPag = $livres < ($k == 0 ? 2 : 1);
+                if ($novaPag) {
+                    $paginas[++$pag] = [];
+                }
+                if ($k == 0 || $novaPag) {
+                    $paginas[$pag][] = ['prestacao' => $numero . ($k == 0 ? '' : ' (CONTINUAÇÃO)')] + $dados;
+                }
+                $paginas[$pag][] = ['documentos' => $documentos];
+            }
+        }
+        return $paginas;
+    }
+
+    /**
+     * documentosPrestacao
+     * Documentos de uma prestação: as NF-e ou os CT-e anteriores (com as NF-e, se o transporte foi parcial).
+     *
+     * @param \DOMElement $det
+     * @return array lista de [tipo, chave]
+     */
+    private function documentosPrestacao($det)
+    {
+        $documentos = [];
+        foreach ($det->getElementsByTagName("infNFe") as $infNFe) {
+            $documentos[] = ['NF-e', $this->getTagValue($infNFe, "chNFe")];
+        }
+        foreach ($det->getElementsByTagName("infDocAnt") as $infDocAnt) {
+            $documentos[] = ['CT-e', $this->getTagValue($infDocAnt, "chCTe")];
+            foreach ($infDocAnt->getElementsByTagName("chNFe") as $chNFe) {
+                $documentos[] = ['NF-e', trim($chNFe->nodeValue)];
+            }
+        }
+        return $documentos;
+    }
+
+    /**
+     * quadroPrestacoes
+     * Quadro de documentos originários do CT-e Simplificado, com as mesmas colunas do CT-e normal.
+     *
+     * @param number $x Posição horizontal canto esquerdo
+     * @param number $y Posição vertical canto superior
+     * @param number $h Altura do quadro
+     * @param string $titulo
+     * @param array $linhas linhas da folha, ver paginasPrestacoes()
+     */
+    private function quadroPrestacoes($x, $y, $h, $titulo, $linhas)
+    {
+        $w = $this->wPrint;
+        $aFont = $this->formatPadrao;
+        $this->pdf->textBox($x, $y, $w, $h, $titulo, $aFont, 'T', 'C', 1, '');
+        $y += 3.4;
+        $this->pdf->line($x, $y, $w + $x, $y);
+        foreach ([0, 0.5] as $coluna) {
+            $xCol = $x + $w * $coluna;
+            $this->pdf->textBox($xCol, $y, $w * 0.07, 3, 'TIPO DOC', $aFont, 'T', 'L', 0, '');
+            $this->pdf->textBox($xCol + $w * 0.07, $y, $w * 0.28, 3, 'CNPJ/CHAVE/OBS', $aFont, 'T', 'L', 0, '');
+            $this->pdf->textBox($xCol + $w * 0.35, $y, $w * 0.14, 3, 'SÉRIE/NRO. DOCUMENTO', $aFont, 'T', 'L', 0, '');
+        }
+        $y += 3;
+        $fonte = ['font' => $this->fontePadrao, 'size' => 7, 'style' => ''];
+        $negrito = $this->formatNegrito;
+        foreach ($linhas as $i => $linha) {
+            if (isset($linha['documentos'])) {
+                $this->pdf->line($x + $w * 0.49, $y, $x + $w * 0.49, $y + 3.5);
+                foreach ($linha['documentos'] as $k => list($tipo, $chave)) {
+                    $xCol = $x + $w * 0.5 * $k;
+                    $doc = substr($chave, 22, 3) . '/' . substr($chave, 25, 9);
+                    $this->pdf->textBox($xCol, $y, $w * 0.07, 3.5, $tipo, $fonte, 'T', 'L', 0, '');
+                    $this->pdf->textBox($xCol + $w * 0.07, $y, $w * 0.28, 3.5, $chave, $fonte, 'T', 'L', 0, '');
+                    $this->pdf->textBox($xCol + $w * 0.35, $y, $w * 0.14, 3.5, $doc, $fonte, 'T', 'L', 0, '');
+                }
+            } elseif (isset($linha['prestacao'])) {
+                if ($i > 0) {
+                    $this->pdf->dashedHLine($x, $y - 0.2, $w, 0.1, 50);
+                }
+                $texto = $linha['prestacao'] . ': ' . $linha['trecho'];
+                $this->pdf->textBox($x, $y, $w * 0.54, 3.5, $texto, $negrito, 'T', 'L', 0, '');
+                $texto = 'VALOR DA PRESTAÇÃO: ' . $linha['vPrest'];
+                $this->pdf->textBox($x + $w * 0.55, $y, $w * 0.24, 3.5, $texto, $negrito, 'T', 'L', 0, '');
+                $texto = 'A RECEBER: ' . $linha['vRec'];
+                $this->pdf->textBox($x + $w * 0.79, $y, $w * 0.21, 3.5, $texto, $negrito, 'T', 'R', 0, '');
+            } else {
+                $this->pdf->textBox($x, $y, $w, 3.5, $linha['texto'], $negrito, 'T', 'L', 0, '');
+            }
+            $y += 3.5;
+        }
     }
 }
